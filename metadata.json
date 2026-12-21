@@ -1,0 +1,6 @@
+{
+  "name": "GeoVigía Los Bronces",
+  "description": "Sistema satelital conectado a Google Earth para la detección temprana de riesgos ambientales en relaves, botaderos mineros y cuencas aledañas de la mina Los Bronces, Chile, con gestión de soluciones preventivas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
