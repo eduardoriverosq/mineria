@@ -27,14 +27,14 @@ import type {
   TeamMemberProfile,
 } from '../types/monitoring';
 
-function cleanStr(value: string, maxLen: number, fallback = ''): string {
-  const trimmed = value.trim();
+function cleanStr(value: string | undefined | null, maxLen: number, fallback = ''): string {
+  const trimmed = (value ?? '').trim();
   if (!trimmed) return fallback;
   return trimmed.slice(0, maxLen);
 }
 
-function cleanId(raw: string, maxLen = 64): string {
-  const safe = raw.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, maxLen);
+function cleanId(raw: string | undefined | null, maxLen = 64): string {
+  const safe = (raw ?? '').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, maxLen);
   return safe.length >= 1 ? safe : `id-${Date.now()}`;
 }
 
@@ -44,8 +44,8 @@ function getSafeAuthorName(user: User): string {
   return normalized.slice(0, 80);
 }
 
-function validateHttpsUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim().slice(0, 500);
+function validateHttpsUrl(rawUrl: string | undefined | null): string {
+  const trimmed = (rawUrl ?? '').trim().slice(0, 500);
   if (!trimmed) return '';
   if (!trimmed.startsWith('https://')) {
     throw new Error('El enlace oficial de respaldo debe comenzar con https://');
@@ -158,7 +158,7 @@ export async function seedBaseSolutionsToCloud(
   try {
     const batch = writeBatch(db);
     const authorName = getSafeAuthorName(user);
-    const subset = baseSolutions.slice(0, 10);
+    const subset = (baseSolutions || []).slice(0, 10);
 
     for (const sol of subset) {
       const id = cleanId(sol.id, 128);
@@ -166,7 +166,7 @@ export async function seedBaseSolutionsToCloud(
       batch.set(ref, {
         code: cleanId(sol.code, 24),
         title: cleanStr(sol.title, 160, 'Medida Preventiva'),
-        sectorIds: sol.sectorIds.slice(0, 6).map((s) => cleanId(s, 64)),
+        sectorIds: (sol.sectorIds || []).slice(0, 6).map((s) => cleanId(s, 64)),
         hazardType: cleanStr(sol.hazardType, 160, 'Riesgo ambiental minero'),
         category: sol.category,
         engineeringAction: cleanStr(sol.engineeringAction, 1200, 'Acción preventiva de ingeniería'),
@@ -206,7 +206,7 @@ export async function createCloudSolution(
     await setDoc(doc(db, 'preventiveSolutions', id), {
       code,
       title: cleanStr(payload.title, 160, 'Medida Preventiva'),
-      sectorIds: payload.sectorIds.slice(0, 6).map((s) => cleanId(s, 64)),
+      sectorIds: (payload.sectorIds || []).slice(0, 6).map((s) => cleanId(s, 64)),
       hazardType: cleanStr(payload.hazardType, 160, 'Riesgo ambiental de relaves o acopios'),
       category: payload.category,
       engineeringAction: cleanStr(payload.engineeringAction, 1200, 'Protocolo preventivo'),

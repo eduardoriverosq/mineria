@@ -64,24 +64,32 @@ export function SectorInspector({
   onOpen3DForSector,
   onOpenSolutionsTab,
 }: SectorInspectorProps) {
-  const [selectedSensorId, setSelectedSensorId] = useState(sector.sensors[0]?.id ?? '');
+  const safeSensors = useMemo(
+    () => (Array.isArray(sector?.sensors) ? sector.sensors : []),
+    [sector?.sensors]
+  );
+
+  const [selectedSensorId, setSelectedSensorId] = useState(safeSensors[0]?.id ?? '');
 
   useEffect(() => {
-    if (!sector.sensors.some((s) => s.id === selectedSensorId)) {
-      setSelectedSensorId(sector.sensors[0]?.id ?? '');
+    if (!safeSensors.some((s) => s.id === selectedSensorId)) {
+      setSelectedSensorId(safeSensors[0]?.id ?? '');
     }
-  }, [sector.id, sector.sensors, selectedSensorId]);
+  }, [sector?.id, safeSensors, selectedSensorId]);
 
   const activeSensor = useMemo(
-    () => sector.sensors.find((s) => s.id === selectedSensorId) ?? sector.sensors[0],
-    [sector.sensors, selectedSensorId]
+    () => safeSensors.find((s) => s.id === selectedSensorId) ?? safeSensors[0],
+    [safeSensors, selectedSensorId]
   );
 
   const sectorRisk = useMemo(() => evaluateSectorRisk(sector), [sector]);
 
   const sectorSolutions = useMemo(
-    () => solutions.filter((sol) => sol.sectorIds.includes(sector.id)),
-    [solutions, sector.id]
+    () =>
+      (Array.isArray(solutions) ? solutions : []).filter(
+        (sol) => Array.isArray(sol.sectorIds) && sol.sectorIds.includes(sector?.id)
+      ),
+    [solutions, sector?.id]
   );
 
   return (

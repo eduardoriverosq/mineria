@@ -126,8 +126,8 @@ export function SolutionEvidenceDrawer({
   const handlePrefillSentinel = () => {
     if (!latestSentinelScene) return;
     setEvidenceType('verificacion_satelital');
-    setReferenceCode(latestSentinelScene.id);
-    setObservedDate(latestSentinelScene.datetime.slice(0, 10));
+    setReferenceCode(latestSentinelScene.id || '');
+    setObservedDate(latestSentinelScene.datetime?.slice(0, 10) || todayIso());
     setTitle(`Verificación óptica ${latestSentinelScene.platform} sobre ${defaultSector?.shortName ?? 'sector'}`);
     setSummary(
       `Escena orbital real ${latestSentinelScene.platform} (grilla MGRS ${latestSentinelScene.mgrsTile}) con ${latestSentinelScene.cloudCoverPct.toFixed(

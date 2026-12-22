@@ -1,10 +1,21 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+interface VercelReq {
+  query?: Record<string, string | string[] | undefined>;
+}
+
+interface VercelRes {
+  setHeader(name: string, value: string): void;
+  status(code: number): {
+    json(body: unknown): void;
+    send(body: unknown): void;
+  };
+}
 
 const ALLOWED_SENTINEL_ID = /^S2[A-C]_[0-9]{2}[A-Z]{3}_[0-9]{8}_[0-9]_L2A$/;
 const SENTINEL_THUMB_HOST = 'sentinel-cogs.s3.us-west-2.amazonaws.com';
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const sceneId = typeof req.query.sceneId === 'string' ? req.query.sceneId : '';
+export default async function handler(req: VercelReq, res: VercelRes) {
+  const rawSceneId = req.query?.sceneId;
+  const sceneId = typeof rawSceneId === 'string' ? rawSceneId : '';
   if (!ALLOWED_SENTINEL_ID.test(sceneId)) {
     return res.status(400).json({ error: 'Identificador de escena Sentinel-2 inválido.' });
   }

@@ -38,13 +38,15 @@ export function ManualAlertModal({
 
   if (!isOpen) return null;
 
-  const selectedSector = sectors.find((s) => s.id === sectorId) ?? sectors[0];
-  const coords = pickedCoords ?? selectedSector.center;
-  const sectorSolutions = solutions.filter((s) => s.sectorIds.includes(selectedSector.id));
+  const selectedSector = (sectors || []).find((s) => s.id === sectorId) ?? sectors?.[0];
+  const coords = pickedCoords ?? selectedSector?.center ?? { lat: -33.1465, lng: -70.283 };
+  const sectorSolutions = (solutions || []).filter(
+    (s) => Array.isArray(s.sectorIds) && selectedSector && s.sectorIds.includes(selectedSector.id)
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !detail.trim()) return;
+    if (!title.trim() || !detail.trim() || !selectedSector) return;
 
     onCreateAlert({
       sectorId: selectedSector.id,
@@ -59,7 +61,7 @@ export function ManualAlertModal({
           ? 'DS 248 SERNAGEOMIN'
           : 'RCA Los Bronces / SMA',
       coordinates: coords,
-      recommendedSolutionIds: sectorSolutions.slice(0, 2).map((s) => s.id),
+      recommendedSolutionIds: (sectorSolutions || []).slice(0, 2).map((s) => s.id),
       isManual: true,
     });
 

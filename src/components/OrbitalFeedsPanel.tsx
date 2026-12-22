@@ -29,7 +29,12 @@ export function OrbitalFeedsPanel({
 }: OrbitalFeedsPanelProps) {
   const [failedPreviews, setFailedPreviews] = useState<Record<string, boolean>>({});
 
-  const fetchedLabel = liveData
+  const sentinelScenes = Array.isArray(liveData?.sentinelScenes) ? liveData.sentinelScenes : [];
+  const earthquakes = Array.isArray(liveData?.earthquakes) ? liveData.earthquakes : [];
+  const naturalEvents = Array.isArray(liveData?.naturalEvents) ? liveData.naturalEvents : [];
+  const safeSectors = Array.isArray(sectors) ? sectors : [];
+
+  const fetchedLabel = liveData?.fetchedAt
     ? new Date(liveData.fetchedAt).toLocaleString('es-CL', {
         day: '2-digit',
         month: 'short',
@@ -83,8 +88,8 @@ export function OrbitalFeedsPanel({
           <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
             <p className="text-xs text-slate-400">ESA Copernicus Sentinel-2 L2A</p>
             <p className="text-sm font-mono font-semibold text-slate-100 mt-1">
-              {liveData?.sources.sentinel2 === 'online'
-                ? `● Conectado (${liveData.sentinelScenes.length} escenas)`
+              {liveData?.sources?.sentinel2 === 'online'
+                ? `● Conectado (${sentinelScenes.length} escenas)`
                 : loading
                 ? 'Consultando catálogo…'
                 : '✖ Sin conexión'}
@@ -97,7 +102,7 @@ export function OrbitalFeedsPanel({
           <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
             <p className="text-xs text-slate-400">Copernicus CAMS Aire y Polvo</p>
             <p className="text-sm font-mono font-semibold text-slate-100 mt-1">
-              {liveData?.sources.airQuality === 'online'
+              {liveData?.sources?.airQuality === 'online'
                 ? '● En vivo (6 sectores)'
                 : loading
                 ? 'Consultando…'
@@ -111,7 +116,7 @@ export function OrbitalFeedsPanel({
           <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
             <p className="text-xs text-slate-400">Copernicus GloFAS Hidrología</p>
             <p className="text-sm font-mono font-semibold text-slate-100 mt-1">
-              {liveData?.sources.hydrology === 'online'
+              {liveData?.sources?.hydrology === 'online'
                 ? '● En vivo (Caudales m³/s)'
                 : loading
                 ? 'Consultando…'
@@ -125,7 +130,7 @@ export function OrbitalFeedsPanel({
           <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
             <p className="text-xs text-slate-400">Meteorología Cordillera</p>
             <p className="text-sm font-mono font-semibold text-slate-100 mt-1">
-              {liveData?.sources.weather === 'online'
+              {liveData?.sources?.weather === 'online'
                 ? '● En vivo (Isoterma 0°C)'
                 : loading
                 ? 'Consultando…'
@@ -139,8 +144,8 @@ export function OrbitalFeedsPanel({
           <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
             <p className="text-xs text-slate-400">Red Sísmica USGS (250 km)</p>
             <p className="text-sm font-mono font-semibold text-slate-100 mt-1">
-              {liveData?.sources.seismic === 'online'
-                ? `● En vivo (${liveData.earthquakes.length} eventos)`
+              {liveData?.sources?.seismic === 'online'
+                ? `● En vivo (${earthquakes.length} eventos)`
                 : loading
                 ? 'Consultando…'
                 : '✖ Sin conexión'}
@@ -153,8 +158,8 @@ export function OrbitalFeedsPanel({
           <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
             <p className="text-xs text-slate-400">NASA EONET Eventos Naturales</p>
             <p className="text-sm font-mono font-semibold text-slate-100 mt-1">
-              {liveData?.sources.eonet === 'online'
-                ? `● En vivo (${liveData.naturalEvents.length} activos)`
+              {liveData?.sources?.eonet === 'online'
+                ? `● En vivo (${naturalEvents.length} activos)`
                 : loading
                 ? 'Consultando…'
                 : '✖ Sin conexión'}
@@ -179,7 +184,7 @@ export function OrbitalFeedsPanel({
             </span>
           </div>
 
-          {!liveData || liveData.sentinelScenes.length === 0 ? (
+          {sentinelScenes.length === 0 ? (
             <div className="p-6 rounded-md bg-[#0B111B] border border-slate-800 text-xs text-slate-400">
               {loading
                 ? 'Cargando capturas orbitales reales de Sentinel-2 L2A…'
@@ -187,7 +192,7 @@ export function OrbitalFeedsPanel({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {liveData.sentinelScenes.map((scene) => {
+              {sentinelScenes.map((scene) => {
                 const dtFormatted = new Date(scene.datetime).toLocaleString('es-CL', {
                   day: '2-digit',
                   month: 'short',
@@ -291,7 +296,7 @@ export function OrbitalFeedsPanel({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80 font-mono tabular-nums">
-                {sectors.map((s) => {
+                {safeSectors.map((s) => {
                   const wx = s.liveWeather;
                   const aq = s.liveAirQuality;
                   const hy = s.liveHydrology;
@@ -350,7 +355,7 @@ export function OrbitalFeedsPanel({
             </span>
           </div>
 
-          {!liveData || liveData.earthquakes.length === 0 ? (
+          {earthquakes.length === 0 ? (
             <div className="p-5 rounded-md bg-[#0B111B] border border-slate-800 text-xs text-slate-400">
               Sin eventos sísmicos M≥2.5 reportados recientemente por USGS en el radio de 250 km.
             </div>
@@ -368,7 +373,7 @@ export function OrbitalFeedsPanel({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80 font-mono tabular-nums">
-                  {liveData.earthquakes.map((eq) => {
+                  {earthquakes.map((eq) => {
                     const isNotable = eq.magnitude >= 4.0;
                     return (
                       <tr key={eq.id} className="hover:bg-slate-900/50">

@@ -23,8 +23,8 @@ export function getSectorMitigationFactor(
   solutions: PreventiveSolution[]
 ): number {
   let totalReduction = 0;
-  for (const sol of solutions) {
-    if (!sol.sectorIds.includes(sectorId)) continue;
+  for (const sol of solutions ?? []) {
+    if (!Array.isArray(sol.sectorIds) || !sol.sectorIds.includes(sectorId)) continue;
     if (sol.status === 'implementada') {
       totalReduction += sol.expectedRiskReductionPct;
     } else if (sol.status === 'en_ejecucion') {
@@ -34,11 +34,15 @@ export function getSectorMitigationFactor(
   return Math.min(0.45, totalReduction / 100);
 }
 
+function safeHistory(arr: unknown, fallbackValue: number): number[] {
+  return Array.isArray(arr) && arr.length >= 2 ? arr : [fallbackValue, fallbackValue];
+}
+
 function buildRealSensorsForSector(
   sector: MonitoredSector,
   livePayload: LiveMonitoringPayload
 ): EnvironmentalSensor[] {
-  const liveSector = livePayload.sectors[sector.id];
+  const liveSector = livePayload?.sectors?.[sector.id];
   if (!liveSector) return [];
 
   const realSensors: EnvironmentalSensor[] = [];
@@ -52,15 +56,15 @@ function buildRealSensorsForSector(
       code: 'CAMS-PM10',
       label: 'Material Particulado MP10 (Satelital CAMS)',
       unit: 'µg/m³',
-      value: aq.pm10,
-      baseline: aq.pm10,
+      value: aq.pm10 ?? 0,
+      baseline: aq.pm10 ?? 0,
       warningThreshold: 100,
       criticalThreshold: 150,
       comparison: 'above',
       decimals: 1,
       source: 'Copernicus CAMS (En vivo)',
       dataOrigin: 'real_live',
-      history: aq.hourlyPm10.length >= 2 ? aq.hourlyPm10 : [aq.pm10, aq.pm10],
+      history: safeHistory(aq.hourlyPm10, aq.pm10 ?? 0),
     });
 
     realSensors.push({
@@ -68,15 +72,15 @@ function buildRealSensorsForSector(
       code: 'CAMS-PM25',
       label: 'Material Particulado Fino MP2.5',
       unit: 'µg/m³',
-      value: aq.pm25,
-      baseline: aq.pm25,
+      value: aq.pm25 ?? 0,
+      baseline: aq.pm25 ?? 0,
       warningThreshold: 35,
       criticalThreshold: 50,
       comparison: 'above',
       decimals: 1,
       source: 'Copernicus CAMS (En vivo)',
       dataOrigin: 'real_live',
-      history: aq.hourlyPm25.length >= 2 ? aq.hourlyPm25 : [aq.pm25, aq.pm25],
+      history: safeHistory(aq.hourlyPm25, aq.pm25 ?? 0),
     });
 
     realSensors.push({
@@ -84,15 +88,15 @@ function buildRealSensorsForSector(
       code: 'CAMS-DUST',
       label: 'Polvo Mineral en Suspensión',
       unit: 'µg/m³',
-      value: aq.dust,
-      baseline: aq.dust,
+      value: aq.dust ?? 0,
+      baseline: aq.dust ?? 0,
       warningThreshold: 45,
       criticalThreshold: 80,
       comparison: 'above',
       decimals: 1,
       source: 'Copernicus CAMS (En vivo)',
       dataOrigin: 'real_live',
-      history: aq.hourlyDust.length >= 2 ? aq.hourlyDust : [aq.dust, aq.dust],
+      history: safeHistory(aq.hourlyDust, aq.dust ?? 0),
     });
 
     if (sector.category === 'relave' || sector.category === 'acopio' || sector.category === 'cuenca') {
@@ -101,15 +105,15 @@ function buildRealSensorsForSector(
         code: 'CAMS-SO2',
         label: 'Dióxido de Azufre SO₂ (Atmosférico)',
         unit: 'µg/m³',
-        value: aq.so2,
-        baseline: aq.so2,
+        value: aq.so2 ?? 0,
+        baseline: aq.so2 ?? 0,
         warningThreshold: 60,
         criticalThreshold: 120,
         comparison: 'above',
         decimals: 1,
         source: 'Copernicus CAMS (En vivo)',
         dataOrigin: 'real_live',
-        history: aq.hourlySo2.length >= 2 ? aq.hourlySo2 : [aq.so2, aq.so2],
+        history: safeHistory(aq.hourlySo2, aq.so2 ?? 0),
       });
     }
   }
@@ -120,15 +124,15 @@ function buildRealSensorsForSector(
       code: 'MET-VNT',
       label: 'Ráfagas de Viento (Dispersión Eólica)',
       unit: 'km/h',
-      value: wx.windGustsKmh,
-      baseline: wx.windGustsKmh,
+      value: wx.windGustsKmh ?? 0,
+      baseline: wx.windGustsKmh ?? 0,
       warningThreshold: 40,
       criticalThreshold: 60,
       comparison: 'above',
       decimals: 1,
       source: 'Open-Meteo Cordillera (En vivo)',
       dataOrigin: 'real_live',
-      history: wx.hourlyWindGusts.length >= 2 ? wx.hourlyWindGusts : [wx.windGustsKmh, wx.windGustsKmh],
+      history: safeHistory(wx.hourlyWindGusts, wx.windGustsKmh ?? 0),
     });
 
     if (sector.elevationM >= 2500 || sector.category === 'cuenca') {
@@ -137,42 +141,37 @@ function buildRealSensorsForSector(
         code: 'MET-ISO0',
         label: 'Isoterma 0°C Real (Riesgo Deshielo/DAR)',
         unit: 'msnm',
-        value: wx.freezingLevelM,
-        baseline: wx.freezingLevelM,
+        value: wx.freezingLevelM ?? 3900,
+        baseline: wx.freezingLevelM ?? 3900,
         warningThreshold: 3800,
         criticalThreshold: 4300,
         comparison: 'above',
         decimals: 0,
         source: 'Open-Meteo Cordillera (En vivo)',
         dataOrigin: 'real_live',
-        history:
-          wx.hourlyFreezingLevel.length >= 2
-            ? wx.hourlyFreezingLevel
-            : [wx.freezingLevelM, wx.freezingLevelM],
+        history: safeHistory(wx.hourlyFreezingLevel, wx.freezingLevelM ?? 3900),
       });
     }
   }
 
   if (hy && (sector.category === 'cuenca' || sector.category === 'relave' || sector.category === 'acopio' || sector.category === 'conduccion')) {
-    const warnQ = Number(Math.max(hy.meanDischargeM3s * 1.45, 2.5).toFixed(2));
-    const critQ = Number(Math.max(hy.meanDischargeM3s * 2.1, 5.0).toFixed(2));
+    const meanVal = hy.meanDischargeM3s ?? hy.riverDischargeM3s ?? 0;
+    const warnQ = Number(Math.max(meanVal * 1.45, 2.5).toFixed(2));
+    const critQ = Number(Math.max(meanVal * 2.1, 5.0).toFixed(2));
     realSensors.push({
       id: `live-${sector.id}-glofas`,
       code: 'GLOFAS-Q',
       label: 'Caudal Hidrológico Cuenca (GloFAS)',
       unit: 'm³/s',
-      value: hy.riverDischargeM3s,
-      baseline: hy.meanDischargeM3s,
+      value: hy.riverDischargeM3s ?? 0,
+      baseline: meanVal,
       warningThreshold: warnQ,
       criticalThreshold: critQ,
       comparison: 'above',
       decimals: 2,
       source: 'Copernicus GloFAS Hidrología (En vivo)',
       dataOrigin: 'real_live',
-      history:
-        hy.dailyDischarge.length >= 2
-          ? hy.dailyDischarge
-          : [hy.riverDischargeM3s, hy.riverDischargeM3s],
+      history: safeHistory(hy.dailyDischarge, hy.riverDischargeM3s ?? 0),
     });
   }
 
@@ -183,16 +182,17 @@ export function hydrateLiveSectors(
   baseSectors: MonitoredSector[],
   livePayload: LiveMonitoringPayload | null
 ): MonitoredSector[] {
-  const latestScene = livePayload?.sentinelScenes?.[0];
-  const latestPassLabel = latestScene
-    ? `${latestScene.platform} · ${new Date(latestScene.datetime).toLocaleDateString('es-CL', {
+  const scenes = Array.isArray(livePayload?.sentinelScenes) ? livePayload.sentinelScenes : [];
+  const latestScene = scenes[0];
+  const latestPassLabel = latestScene?.datetime
+    ? `${latestScene.platform || 'SENTINEL-2'} · ${new Date(latestScene.datetime).toLocaleDateString('es-CL', {
         day: '2-digit',
         month: 'short',
-      })} (${latestScene.cloudCoverPct}% nubes)`
+      })} (${latestScene.cloudCoverPct ?? 0}% nubes)`
     : null;
 
-  return baseSectors.map((sector) => {
-    const liveSectorData = livePayload?.sectors[sector.id];
+  return (baseSectors ?? []).map((sector) => {
+    const liveSectorData = livePayload?.sectors?.[sector.id];
     const realSensors = livePayload ? buildRealSensorsForSector(sector, livePayload) : [];
 
     return {
@@ -216,7 +216,7 @@ export function evaluateSectorRisk(sector: MonitoredSector): {
   let warningCount = 0;
   let maxRatio = 0;
 
-  for (const sensor of sector.sensors) {
+  for (const sensor of sector?.sensors ?? []) {
     const level = evaluateSensorLevel(sensor);
     if (level === 'critica') criticalCount += 1;
     else if (level === 'preventiva') warningCount += 1;
@@ -247,18 +247,27 @@ export function buildRealLiveAlerts(
   if (!livePayload) return [];
 
   const liveAlerts: EarlyWarningAlert[] = [];
-  const timeStr = new Date(livePayload.fetchedAt).toLocaleTimeString('es-CL', {
+  const fetchedDate = livePayload.fetchedAt ? new Date(livePayload.fetchedAt) : new Date();
+  const timeStr = fetchedDate.toLocaleTimeString('es-CL', {
     hour: '2-digit',
     minute: '2-digit',
   });
 
+  const safeEarthquakes = Array.isArray(livePayload.earthquakes) ? livePayload.earthquakes : [];
+  const safeNaturalEvents = Array.isArray(livePayload.naturalEvents) ? livePayload.naturalEvents : [];
+  const safeSectors = Array.isArray(sectors) ? sectors : [];
+  const safeSolutions = Array.isArray(solutions) ? solutions : [];
+
   // 1. Real USGS Seismic Early Warnings near Los Bronces / Las Tórtolas
-  for (const eq of livePayload.earthquakes.slice(0, 6)) {
-    const minDist = Math.min(eq.distanceToLosBroncesKm, eq.distanceToLasTortolasKm);
-    const nearTortolas = eq.distanceToLasTortolasKm <= eq.distanceToLosBroncesKm;
-    const isCritical = eq.magnitude >= 5.0 && minDist <= 180;
+  for (const eq of safeEarthquakes.slice(0, 6)) {
+    const distLB = Number(eq.distanceToLosBroncesKm ?? 999);
+    const distLT = Number(eq.distanceToLasTortolasKm ?? 999);
+    const mag = Number(eq.magnitude ?? 0);
+    const minDist = Math.min(distLB, distLT);
+    const nearTortolas = distLT <= distLB;
+    const isCritical = mag >= 5.0 && minDist <= 180;
     const isPreventive =
-      (eq.magnitude >= 4.0 && minDist <= 160) || (eq.magnitude >= 3.2 && minDist <= 85);
+      (mag >= 4.0 && minDist <= 160) || (mag >= 3.2 && minDist <= 85);
 
     if (!isCritical && !isPreventive) continue;
 
@@ -267,12 +276,14 @@ export function buildRealLiveAlerts(
       ? 'Tranque de Relaves Las Tórtolas'
       : 'Rajo Los Bronces y Botadero Donoso II';
 
-    const eqDateStr = new Date(eq.timeIso).toLocaleString('es-CL', {
-      day: '2-digit',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    const eqDateStr = eq.timeIso
+      ? new Date(eq.timeIso).toLocaleString('es-CL', {
+          day: '2-digit',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : timeStr;
 
     liveAlerts.push({
       id: `live-usgs-${eq.id}`,
@@ -280,29 +291,29 @@ export function buildRealLiveAlerts(
       sectorName: targetSectorName,
       severity: isCritical ? 'critica' : 'preventiva',
       category: 'Sismicidad Real · USGS',
-      title: `Sismo M${eq.magnitude.toFixed(1)} detectado a ${minDist} km (${eq.place})`,
-      detail: `Evento sísmico real registrado por USGS a ${eq.depthKm} km de profundidad (${eq.distanceToLasTortolasKm} km de Las Tórtolas y ${eq.distanceToLosBroncesKm} km de Los Bronces). Se recomienda protocolo de verificación geotécnica de muros y drenes.`,
-      metricSummary: `M${eq.magnitude.toFixed(1)} · Prof. ${eq.depthKm} km · Dist. ${minDist} km`,
+      title: `Sismo M${mag.toFixed(1)} detectado a ${minDist} km (${eq.place || 'Chile Central'})`,
+      detail: `Evento sísmico real registrado por USGS a ${eq.depthKm ?? 0} km de profundidad (${distLT} km de Las Tórtolas y ${distLB} km de Los Bronces). Se recomienda protocolo de verificación geotécnica de muros y drenes.`,
+      metricSummary: `M${mag.toFixed(1)} · Prof. ${eq.depthKm ?? 0} km · Dist. ${minDist} km`,
       regulatoryRef: 'DS 248 SERNAGEOMIN (Inspección Post-Sísmica)',
       detectedAt: `USGS Real · ${eqDateStr}`,
       status: 'activa',
-      coordinates: { lat: eq.lat, lng: eq.lng },
+      coordinates: { lat: eq.lat ?? -33.145, lng: eq.lng ?? -70.285 },
       recommendedSolutionIds: ['sol-radar-ssr-insar', 'sol-pozos-abatimiento'],
       isLiveReal: true,
     });
   }
 
   // 2. Real Copernicus CAMS / Alpine Meteorology / Copernicus GloFAS threshold exceedances
-  for (const sector of sectors) {
-    const realExceeded = sector.sensors.filter(
+  for (const sector of safeSectors) {
+    const realExceeded = (sector.sensors ?? []).filter(
       (s) => evaluateSensorLevel(s) !== 'nominal'
     );
     if (realExceeded.length === 0) continue;
 
     const hasCrit = realExceeded.some((s) => evaluateSensorLevel(s) === 'critica');
     const primary = realExceeded[0];
-    const matchingSols = solutions
-      .filter((s) => s.sectorIds.includes(sector.id))
+    const matchingSols = safeSolutions
+      .filter((s) => Array.isArray(s.sectorIds) && s.sectorIds.includes(sector.id))
       .slice(0, 2)
       .map((s) => s.id);
 
@@ -335,24 +346,27 @@ export function buildRealLiveAlerts(
   }
 
   // 3. Real NASA EONET active natural hazards in Central Chile
-  for (const ev of livePayload.naturalEvents.slice(0, 5)) {
-    const evDateStr = new Date(ev.dateIso).toLocaleDateString('es-CL', {
-      day: '2-digit',
-      month: 'short',
-    });
+  for (const ev of safeNaturalEvents.slice(0, 5)) {
+    const evDateStr = ev.dateIso
+      ? new Date(ev.dateIso).toLocaleDateString('es-CL', {
+          day: '2-digit',
+          month: 'short',
+        })
+      : timeStr;
+    const dist = Number(ev.distanceToLosBroncesKm ?? 100);
     liveAlerts.push({
       id: `live-eonet-${ev.id}`,
       sectorId: 'botadero-donoso',
       sectorName: 'Zona Central / Entorno Los Bronces',
-      severity: ev.distanceToLosBroncesKm <= 60 ? 'critica' : 'observacion',
-      category: `NASA EONET · ${ev.category}`,
-      title: `${ev.title} (${ev.distanceToLosBroncesKm} km de Los Bronces)`,
+      severity: dist <= 60 ? 'critica' : 'observacion',
+      category: `NASA EONET · ${ev.category || 'Evento Natural'}`,
+      title: `${ev.title || 'Evento natural activo'} (${dist} km de Los Bronces)`,
       detail: `Evento natural activo reportado por el sistema satelital NASA EONET en Chile Central. Verificar posible impacto en calidad del aire, accesos o estabilidad de cuencas.`,
-      metricSummary: `NASA EONET · ${ev.category} · Dist. ${ev.distanceToLosBroncesKm} km`,
+      metricSummary: `NASA EONET · ${ev.category || 'Evento'} · Dist. ${dist} km`,
       regulatoryRef: 'Vigilancia Satelital NASA EONET',
       detectedAt: `NASA Real · ${evDateStr}`,
       status: 'activa',
-      coordinates: { lat: ev.lat, lng: ev.lng },
+      coordinates: { lat: ev.lat ?? -33.145, lng: ev.lng ?? -70.285 },
       recommendedSolutionIds: ['sol-fitoestabilizacion-polimero', 'sol-canales-contorno'],
       isLiveReal: true,
     });

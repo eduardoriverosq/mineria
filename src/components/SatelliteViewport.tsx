@@ -83,7 +83,7 @@ function VectorOverlays2D({
 
   // Serialize risk levels so effects only rebuild overlays when geometries/risks/layers change
   const overlaySignature = useMemo(() => {
-    const sectorSig = sectors
+    const sectorSig = (Array.isArray(sectors) ? sectors : [])
       .map((s) => `${s.id}:${evaluateSectorRisk(s).level}`)
       .join('|');
     return `${sectorSig}::${selectedSectorId}::${layers.tailingsAndDumps}:${layers.hydroCorridors}:${layers.influenceZones}:${layers.glacierBuffers}`;
@@ -606,7 +606,7 @@ export function SatelliteViewport({
             />
 
             {layers.earthquakesUsgs &&
-              earthquakes.slice(0, 8).map((eq) => (
+              (earthquakes || []).slice(0, 8).map((eq) => (
                 <AdvancedMarker
                   key={`eq-${eq.id}`}
                   position={{ lat: eq.lat, lng: eq.lng }}

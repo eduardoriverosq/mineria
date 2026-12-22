@@ -82,26 +82,28 @@ export function SolutionsView({
   const [expectedRiskReductionPct, setExpectedRiskReductionPct] = useState(20);
   const [implementationHorizon, setImplementationHorizon] = useState('Corto plazo · 10 días');
 
+  const safeSolutions = useMemo(() => (Array.isArray(solutions) ? solutions : []), [solutions]);
+
   const filtered = useMemo(() => {
-    if (selectedCategory === 'todas') return solutions;
-    return solutions.filter((s) => s.category === selectedCategory);
-  }, [solutions, selectedCategory]);
+    if (selectedCategory === 'todas') return safeSolutions;
+    return safeSolutions.filter((s) => s.category === selectedCategory);
+  }, [safeSolutions, selectedCategory]);
 
   const stats = useMemo(() => {
-    const totalEvidences = solutions.reduce((acc, sol) => {
+    const totalEvidences = safeSolutions.reduce((acc, sol) => {
       const count = sol.isCloudSynced
         ? sol.evidenceCount ?? 0
-        : (localEvidencesBySolution[sol.id]?.length ?? 0);
+        : (localEvidencesBySolution?.[sol.id]?.length ?? 0);
       return acc + count;
     }, 0);
 
     return {
-      implementadas: solutions.filter((s) => s.status === 'implementada').length,
-      enEjecucion: solutions.filter((s) => s.status === 'en_ejecucion').length,
-      recomendadas: solutions.filter((s) => s.status === 'recomendada').length,
+      implementadas: safeSolutions.filter((s) => s.status === 'implementada').length,
+      enEjecucion: safeSolutions.filter((s) => s.status === 'en_ejecucion').length,
+      recomendadas: safeSolutions.filter((s) => s.status === 'recomendada').length,
       evidencias: totalEvidences,
     };
-  }, [solutions, localEvidencesBySolution]);
+  }, [safeSolutions, localEvidencesBySolution]);
 
   const toggleFormSector = (sectorId: string) => {
     setSelectedSectorIds((prev) =>

@@ -37,26 +37,29 @@ export function AlertsView({
   const [query, setQuery] = useState('');
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
 
+  const safeAlerts = useMemo(() => (Array.isArray(alerts) ? alerts : []), [alerts]);
+  const safeSolutions = useMemo(() => (Array.isArray(solutions) ? solutions : []), [solutions]);
+
   const filtered = useMemo(() => {
-    return alerts.filter((a) => {
+    return safeAlerts.filter((a) => {
       if (severityFilter !== 'todas' && a.severity !== severityFilter) return false;
       if (statusFilter !== 'todos' && a.status !== statusFilter) return false;
       if (query.trim()) {
         const q = query.toLowerCase();
-        const hay = `${a.title} ${a.sectorName} ${a.category} ${a.detail} ${a.regulatoryRef}`.toLowerCase();
+        const hay = `${a.title || ''} ${a.sectorName || ''} ${a.category || ''} ${a.detail || ''} ${a.regulatoryRef || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [alerts, severityFilter, statusFilter, query]);
+  }, [safeAlerts, severityFilter, statusFilter, query]);
 
   const counts = useMemo(() => {
     return {
-      critica: alerts.filter((a) => a.severity === 'critica' && a.status !== 'resuelta').length,
-      preventiva: alerts.filter((a) => a.severity === 'preventiva' && a.status !== 'resuelta').length,
-      resueltas: alerts.filter((a) => a.status === 'resuelta').length,
+      critica: safeAlerts.filter((a) => a.severity === 'critica' && a.status !== 'resuelta').length,
+      preventiva: safeAlerts.filter((a) => a.severity === 'preventiva' && a.status !== 'resuelta').length,
+      resueltas: safeAlerts.filter((a) => a.status === 'resuelta').length,
     };
-  }, [alerts]);
+  }, [safeAlerts]);
 
   return (
     <div className="h-full overflow-y-auto bg-[#080C12]">
@@ -191,12 +194,12 @@ export function AlertsView({
           <div className="p-10 text-center bg-[#0B111B] border border-slate-800 rounded-md">
             <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto mb-3" />
             <p className="text-sm font-medium text-slate-200">
-              {alerts.length === 0
+              {safeAlerts.length === 0
                 ? 'Sin anomalías reales fuera de umbral en este momento'
                 : 'No hay alertas que coincidan con los filtros actuales'}
             </p>
             <p className="text-xs text-slate-400 mt-1 max-w-xl mx-auto">
-              {alerts.length === 0
+              {safeAlerts.length === 0
                 ? 'Todas las fuentes en vivo (USGS, Copernicus CAMS, Open-Meteo, GloFAS y NASA EONET) registran condiciones dentro de rango. Si detectas una anomalía en terreno o en un informe oficial, regístrala con "Registrar Hallazgo".'
                 : 'Ajusta el filtro de severidad o estado para ver todos los registros.'}
             </p>
@@ -204,8 +207,11 @@ export function AlertsView({
         ) : (
           <div className="divide-y divide-slate-800 border border-slate-800 rounded-md bg-[#0B111B]">
             {filtered.map((alert) => {
-              const linkedSolutions = solutions.filter((s) =>
-                alert.recommendedSolutionIds.includes(s.id)
+              const recommendedIds = Array.isArray(alert.recommendedSolutionIds)
+                ? alert.recommendedSolutionIds
+                : [];
+              const linkedSolutions = safeSolutions.filter((s) =>
+                recommendedIds.includes(s.id)
               );
 
               return (
@@ -335,7 +341,7 @@ export function AlertsView({
                                 : 'bg-[#080C12] border-slate-700 text-slate-200 hover:border-cyan-500/60'
                             }`}
                           >
-                            {sol.code}: {sol.status === 'implementada' ? 'Implementada' : sol.status === 'en_ejecucion' ? 'En ejecución (Completar)' : `Activar (${sol.title.slice(0, 34)}…)`}
+                            {sol.code}: {sol.status === 'implementada' ? 'Implementada' : sol.status === 'en_ejecucion' ? 'En ejecución (Completar)' : `Activar (${(sol.title || '').slice(0, 34)}…)`}
                           </button>
                         ))
                       )}

@@ -482,7 +482,7 @@ async function buildLiveMonitoringSnapshot(): Promise<LiveMonitoringPayload> {
     earthquakes,
     sentinelScenes,
     naturalEvents,
-    latestClearSentinelDate: clearScene ? clearScene.datetime.slice(0, 10) : null,
+    latestClearSentinelDate: clearScene?.datetime ? clearScene.datetime.slice(0, 10) : null,
   };
 }
 

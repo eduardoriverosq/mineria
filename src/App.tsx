@@ -215,8 +215,24 @@ export default function App() {
       if (!res.ok) {
         throw new Error(`Error ${res.status} al sincronizar fuentes reales.`);
       }
-      const data = (await res.json()) as LiveMonitoringPayload;
-      setLiveData(data);
+      const raw = (await res.json()) as Partial<LiveMonitoringPayload>;
+      const normalized: LiveMonitoringPayload = {
+        fetchedAt: raw?.fetchedAt ?? new Date().toISOString(),
+        sources: {
+          weather: raw?.sources?.weather ?? 'error',
+          airQuality: raw?.sources?.airQuality ?? 'error',
+          hydrology: raw?.sources?.hydrology ?? 'error',
+          seismic: raw?.sources?.seismic ?? 'error',
+          sentinel2: raw?.sources?.sentinel2 ?? 'error',
+          eonet: raw?.sources?.eonet ?? 'error',
+        },
+        sectors: raw?.sectors && typeof raw.sectors === 'object' ? raw.sectors : {},
+        earthquakes: Array.isArray(raw?.earthquakes) ? raw.earthquakes : [],
+        sentinelScenes: Array.isArray(raw?.sentinelScenes) ? raw.sentinelScenes : [],
+        naturalEvents: Array.isArray(raw?.naturalEvents) ? raw.naturalEvents : [],
+        latestClearSentinelDate: raw?.latestClearSentinelDate ?? null,
+      };
+      setLiveData(normalized);
     } catch (err) {
       setLiveError(
         err instanceof Error
@@ -356,9 +372,9 @@ export default function App() {
   );
 
   const liveMeteoHeadline = useMemo(() => {
-    const donoso = liveData?.sectors['botadero-donoso'];
-    const tortolas = liveData?.sectors['las-tortolas'];
-    const cuenca = liveData?.sectors['cuenca-san-francisco'];
+    const donoso = liveData?.sectors?.['botadero-donoso'];
+    const tortolas = liveData?.sectors?.['las-tortolas'];
+    const cuenca = liveData?.sectors?.['cuenca-san-francisco'];
     if (!donoso?.weather) {
       return liveLoading
         ? 'Consultando satélites ESA Sentinel-2, Copernicus CAMS, GloFAS, Open-Meteo y USGS…'
@@ -375,7 +391,7 @@ export default function App() {
   }, [liveData, liveLoading]);
 
   const orbitalDateStr = liveData?.latestClearSentinelDate ?? getYesterdayUtcIsoDate();
-  const latestSentinelScene = liveData?.sentinelScenes[0] ?? null;
+  const latestSentinelScene = liveData?.sentinelScenes?.[0] ?? null;
 
   const handleSelectSector = useCallback((sectorId: string) => {
     setSelectedSectorId(sectorId);

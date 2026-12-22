@@ -16,8 +16,13 @@ export function TelemetryChart({ sensor }: TelemetryChartProps) {
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
+  const history =
+    Array.isArray(sensor.history) && sensor.history.length > 0
+      ? sensor.history
+      : [sensor.value, sensor.value];
+
   const allValues = [
-    ...sensor.history,
+    ...history,
     sensor.warningThreshold,
     sensor.criticalThreshold,
   ];
@@ -28,15 +33,15 @@ export function TelemetryChart({ sensor }: TelemetryChartProps) {
   const maxY = rawMax + span * 0.14;
 
   const scaleX = (idx: number) =>
-    padLeft + (idx / Math.max(sensor.history.length - 1, 1)) * plotW;
+    padLeft + (idx / Math.max(history.length - 1, 1)) * plotW;
   const scaleY = (val: number) =>
     padTop + ((maxY - val) / (maxY - minY)) * plotH;
 
-  const pathD = sensor.history
+  const pathD = history
     .map((val, idx) => `${idx === 0 ? 'M' : 'L'} ${scaleX(idx).toFixed(1)} ${scaleY(val).toFixed(1)}`)
     .join(' ');
 
-  const areaD = `${pathD} L ${scaleX(sensor.history.length - 1).toFixed(1)} ${(
+  const areaD = `${pathD} L ${scaleX(history.length - 1).toFixed(1)} ${(
     padTop + plotH
   ).toFixed(1)} L ${scaleX(0).toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
 
@@ -46,8 +51,8 @@ export function TelemetryChart({ sensor }: TelemetryChartProps) {
   const strokeColor =
     level === 'critica' ? '#EF4444' : level === 'preventiva' ? '#F59E0B' : '#06B6D4';
 
-  const lastVal = sensor.history[sensor.history.length - 1];
-  const lastX = scaleX(sensor.history.length - 1);
+  const lastVal = history[history.length - 1];
+  const lastX = scaleX(history.length - 1);
   const lastY = scaleY(lastVal);
 
   return (
