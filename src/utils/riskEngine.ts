@@ -1,7 +1,5 @@
 import type {
-  AlertSeverity,
   EarlyWarningAlert,
-  EnvironmentalScenario,
   EnvironmentalSensor,
   LiveMonitoringPayload,
   MonitoredSector,
@@ -46,6 +44,7 @@ function buildRealSensorsForSector(
   const realSensors: EnvironmentalSensor[] = [];
   const aq = liveSector.airQuality;
   const wx = liveSector.weather;
+  const hy = liveSector.hydrology;
 
   if (aq) {
     realSensors.push({
@@ -62,6 +61,22 @@ function buildRealSensorsForSector(
       source: 'Copernicus CAMS (En vivo)',
       dataOrigin: 'real_live',
       history: aq.hourlyPm10.length >= 2 ? aq.hourlyPm10 : [aq.pm10, aq.pm10],
+    });
+
+    realSensors.push({
+      id: `live-${sector.id}-pm25`,
+      code: 'CAMS-PM25',
+      label: 'Material Particulado Fino MP2.5',
+      unit: 'µg/m³',
+      value: aq.pm25,
+      baseline: aq.pm25,
+      warningThreshold: 35,
+      criticalThreshold: 50,
+      comparison: 'above',
+      decimals: 1,
+      source: 'Copernicus CAMS (En vivo)',
+      dataOrigin: 'real_live',
+      history: aq.hourlyPm25.length >= 2 ? aq.hourlyPm25 : [aq.pm25, aq.pm25],
     });
 
     realSensors.push({
@@ -138,14 +153,34 @@ function buildRealSensorsForSector(
     }
   }
 
+  if (hy && (sector.category === 'cuenca' || sector.category === 'relave' || sector.category === 'acopio' || sector.category === 'conduccion')) {
+    const warnQ = Number(Math.max(hy.meanDischargeM3s * 1.45, 2.5).toFixed(2));
+    const critQ = Number(Math.max(hy.meanDischargeM3s * 2.1, 5.0).toFixed(2));
+    realSensors.push({
+      id: `live-${sector.id}-glofas`,
+      code: 'GLOFAS-Q',
+      label: 'Caudal Hidrológico Cuenca (GloFAS)',
+      unit: 'm³/s',
+      value: hy.riverDischargeM3s,
+      baseline: hy.meanDischargeM3s,
+      warningThreshold: warnQ,
+      criticalThreshold: critQ,
+      comparison: 'above',
+      decimals: 2,
+      source: 'Copernicus GloFAS Hidrología (En vivo)',
+      dataOrigin: 'real_live',
+      history:
+        hy.dailyDischarge.length >= 2
+          ? hy.dailyDischarge
+          : [hy.riverDischargeM3s, hy.riverDischargeM3s],
+    });
+  }
+
   return realSensors;
 }
 
-export function applyScenarioAndMitigation(
+export function hydrateLiveSectors(
   baseSectors: MonitoredSector[],
-  scenario: EnvironmentalScenario,
-  solutions: PreventiveSolution[],
-  liveJitterSeed: number,
   livePayload: LiveMonitoringPayload | null
 ): MonitoredSector[] {
   const latestScene = livePayload?.sentinelScenes?.[0];
@@ -156,71 +191,17 @@ export function applyScenarioAndMitigation(
       })} (${latestScene.cloudCoverPct}% nubes)`
     : null;
 
-  return baseSectors.map((sector, sIdx) => {
-    const mitigation = getSectorMitigationFactor(sector.id, solutions);
+  return baseSectors.map((sector) => {
     const liveSectorData = livePayload?.sectors[sector.id];
-
-    // 1. Real live satellite & atmospheric sensors (only modified if user explicitly activates a stress-test scenario)
-    const realSensors = livePayload
-      ? buildRealSensorsForSector(sector, livePayload).map((rs) => {
-          if (scenario.id === 'normal') return rs;
-          let factor = 1;
-          if (scenario.id === 'viento_puelche' && (rs.code === 'MET-VNT' || rs.code === 'CAMS-PM10' || rs.code === 'CAMS-DUST')) {
-            factor = 1.65;
-          } else if (scenario.id === 'deshielo' && rs.code === 'MET-ISO0') {
-            factor = 1.18;
-          } else if (scenario.id === 'lluvia_alta' && rs.code === 'MET-ISO0') {
-            factor = 1.12;
-          }
-          if (factor === 1) return rs;
-          const stressed = Number((rs.value * factor * (1 - mitigation * 0.5)).toFixed(rs.decimals));
-          return {
-            ...rs,
-            value: stressed,
-            history: [...rs.history.slice(0, -1), stressed],
-          };
-        })
-      : [];
-
-    // 2. Private mine-internal sensors (marked transparently as simulado_privado)
-    const privateSensors: EnvironmentalSensor[] = sector.sensors
-      .filter((s) => !(livePayload && (s.id === 'lt-mp10' || s.id === 'bd-mp10')))
-      .map((sensor, mIdx) => {
-        const scenarioMult = scenario.multipliers[sensor.id] ?? 1;
-        const rawScenarioVal = sensor.baseline * scenarioMult;
-
-        let mitigatedVal = rawScenarioVal;
-        if (sensor.comparison === 'above') {
-          const excess = Math.max(0, rawScenarioVal - sensor.baseline * 0.72);
-          mitigatedVal = rawScenarioVal - excess * mitigation;
-        } else {
-          const safeTarget = Math.max(sensor.warningThreshold * 1.08, sensor.baseline * 1.05);
-          const deficit = Math.max(0, safeTarget - rawScenarioVal);
-          mitigatedVal = rawScenarioVal + deficit * mitigation;
-        }
-
-        const wave = Math.sin(liveJitterSeed * 0.7 + sIdx * 1.9 + mIdx * 2.3) * 0.012;
-        const finalValue = Math.max(0, mitigatedVal * (1 + wave));
-
-        const nextHistory = [
-          ...sensor.history.slice(0, -1),
-          Number(finalValue.toFixed(sensor.decimals)),
-        ];
-
-        return {
-          ...sensor,
-          dataOrigin: 'simulado_privado',
-          value: Number(finalValue.toFixed(sensor.decimals)),
-          history: nextHistory,
-        };
-      });
+    const realSensors = livePayload ? buildRealSensorsForSector(sector, livePayload) : [];
 
     return {
       ...sector,
       lastSatellitePass: latestPassLabel ?? sector.lastSatellitePass,
       liveWeather: liveSectorData?.weather ?? undefined,
       liveAirQuality: liveSectorData?.airQuality ?? undefined,
-      sensors: [...realSensors, ...privateSensors],
+      liveHydrology: liveSectorData?.hydrology ?? undefined,
+      sensors: realSensors,
     };
   });
 }
@@ -272,7 +253,7 @@ export function buildRealLiveAlerts(
   });
 
   // 1. Real USGS Seismic Early Warnings near Los Bronces / Las Tórtolas
-  for (const eq of livePayload.earthquakes.slice(0, 5)) {
+  for (const eq of livePayload.earthquakes.slice(0, 6)) {
     const minDist = Math.min(eq.distanceToLosBroncesKm, eq.distanceToLasTortolasKm);
     const nearTortolas = eq.distanceToLasTortolasKm <= eq.distanceToLosBroncesKm;
     const isCritical = eq.magnitude >= 5.0 && minDist <= 180;
@@ -300,7 +281,7 @@ export function buildRealLiveAlerts(
       severity: isCritical ? 'critica' : 'preventiva',
       category: 'Sismicidad Real · USGS',
       title: `Sismo M${eq.magnitude.toFixed(1)} detectado a ${minDist} km (${eq.place})`,
-      detail: `Evento sísmico real registrado por USGS a ${eq.depthKm} km de profundidad (${eq.distanceToLasTortolasKm} km de Las Tórtolas y ${eq.distanceToLosBroncesKm} km de Los Bronces). Se recomienda protocolo de verificación geotécnica de muros y piezómetros.`,
+      detail: `Evento sísmico real registrado por USGS a ${eq.depthKm} km de profundidad (${eq.distanceToLasTortolasKm} km de Las Tórtolas y ${eq.distanceToLosBroncesKm} km de Los Bronces). Se recomienda protocolo de verificación geotécnica de muros y drenes.`,
       metricSummary: `M${eq.magnitude.toFixed(1)} · Prof. ${eq.depthKm} km · Dist. ${minDist} km`,
       regulatoryRef: 'DS 248 SERNAGEOMIN (Inspección Post-Sísmica)',
       detectedAt: `USGS Real · ${eqDateStr}`,
@@ -311,10 +292,10 @@ export function buildRealLiveAlerts(
     });
   }
 
-  // 2. Real Copernicus CAMS / Alpine Meteorology threshold exceedances
+  // 2. Real Copernicus CAMS / Alpine Meteorology / Copernicus GloFAS threshold exceedances
   for (const sector of sectors) {
     const realExceeded = sector.sensors.filter(
-      (s) => s.dataOrigin === 'real_live' && evaluateSensorLevel(s) !== 'nominal'
+      (s) => evaluateSensorLevel(s) !== 'nominal'
     );
     if (realExceeded.length === 0) continue;
 
@@ -330,19 +311,21 @@ export function buildRealLiveAlerts(
       sectorId: sector.id,
       sectorName: sector.name,
       severity: hasCrit ? 'critica' : 'preventiva',
-      category: `Telemetría Real · ${primary.source}`,
+      category: `Anomalía Real · ${primary.source}`,
       title: `${primary.label} en nivel ${hasCrit ? 'crítico' : 'preventivo'} (${primary.value.toFixed(primary.decimals)} ${primary.unit})`,
-      detail: `Medición satelital/meteorológica en tiempo real sobre ${sector.name}. Supera el umbral ${
+      detail: `Medición satelital/hidrometeorológica real sobre ${sector.name}. Supera el umbral ${
         hasCrit ? 'crítico' : 'preventivo'
       } configurado (${hasCrit ? primary.criticalThreshold : primary.warningThreshold} ${primary.unit}).`,
       metricSummary: realExceeded
-        .slice(0, 2)
+        .slice(0, 3)
         .map((s) => `${s.code}: ${s.value.toFixed(s.decimals)} ${s.unit}`)
         .join(' · '),
       regulatoryRef:
         primary.code === 'MET-ISO0'
           ? 'Alerta Deshielo / DAR Cordillera'
-          : 'DS 59 MP10 / Plan Protección Glaciar',
+          : primary.code === 'GLOFAS-Q'
+          ? 'Vigilancia Hidrológica Cuenca / DGA'
+          : 'DS 59 MP10 / DS 12 MP2.5 / Plan Glaciares',
       detectedAt: `En vivo · ${timeStr} CLT`,
       status: 'activa',
       coordinates: sector.center,
@@ -351,77 +334,31 @@ export function buildRealLiveAlerts(
     });
   }
 
-  return liveAlerts;
-}
-
-export function buildDynamicScenarioAlerts(
-  sectors: MonitoredSector[],
-  scenario: EnvironmentalScenario,
-  solutions: PreventiveSolution[]
-): EarlyWarningAlert[] {
-  if (scenario.id === 'normal') return [];
-
-  const generated: EarlyWarningAlert[] = [];
-  const nowStr = new Date().toLocaleTimeString('es-CL', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-
-  for (const sector of sectors) {
-    const criticalSensors = sector.sensors.filter(
-      (s) => evaluateSensorLevel(s) === 'critica'
-    );
-    const warningSensors = sector.sensors.filter(
-      (s) => evaluateSensorLevel(s) === 'preventiva'
-    );
-
-    const triggered = criticalSensors.length > 0 ? criticalSensors : warningSensors;
-    if (triggered.length === 0) continue;
-
-    const severity: AlertSeverity =
-      criticalSensors.length > 0 ? 'critica' : 'preventiva';
-    const primary = triggered[0];
-    const matchingSolutions = solutions
-      .filter((sol) => sol.sectorIds.includes(sector.id))
-      .map((sol) => sol.id);
-
-    generated.push({
-      id: `sim-${scenario.id}-${sector.id}`,
-      sectorId: sector.id,
-      sectorName: sector.name,
-      severity,
-      category: `Simulación ${scenario.shortLabel} · ${primary.source}`,
-      title:
-        severity === 'critica'
-          ? `Umbral crítico superado: ${primary.label}`
-          : `Desviación preventiva detectada: ${primary.label}`,
-      detail: `Bajo escenario simulado "${scenario.label}", el sensor ${primary.code} registra ${primary.value.toFixed(
-        primary.decimals
-      )} ${primary.unit} (umbral ${
-        severity === 'critica' ? 'crítico' : 'preventivo'
-      }: ${
-        severity === 'critica'
-          ? primary.criticalThreshold
-          : primary.warningThreshold
-      } ${primary.unit}).`,
-      metricSummary: triggered
-        .slice(0, 2)
-        .map((s) => `${s.label.split(' ')[0]} ${s.value.toFixed(s.decimals)} ${s.unit}`)
-        .join(' · '),
-      regulatoryRef:
-        sector.category === 'relave'
-          ? 'DS 248 SERNAGEOMIN'
-          : sector.category === 'glaciar'
-          ? 'Plan Protección Glaciar SMA'
-          : 'NCh 1333 / DGA',
-      detectedAt: `Simulación · ${nowStr} CLT`,
+  // 3. Real NASA EONET active natural hazards in Central Chile
+  for (const ev of livePayload.naturalEvents.slice(0, 5)) {
+    const evDateStr = new Date(ev.dateIso).toLocaleDateString('es-CL', {
+      day: '2-digit',
+      month: 'short',
+    });
+    liveAlerts.push({
+      id: `live-eonet-${ev.id}`,
+      sectorId: 'botadero-donoso',
+      sectorName: 'Zona Central / Entorno Los Bronces',
+      severity: ev.distanceToLosBroncesKm <= 60 ? 'critica' : 'observacion',
+      category: `NASA EONET · ${ev.category}`,
+      title: `${ev.title} (${ev.distanceToLosBroncesKm} km de Los Bronces)`,
+      detail: `Evento natural activo reportado por el sistema satelital NASA EONET en Chile Central. Verificar posible impacto en calidad del aire, accesos o estabilidad de cuencas.`,
+      metricSummary: `NASA EONET · ${ev.category} · Dist. ${ev.distanceToLosBroncesKm} km`,
+      regulatoryRef: 'Vigilancia Satelital NASA EONET',
+      detectedAt: `NASA Real · ${evDateStr}`,
       status: 'activa',
-      coordinates: sector.center,
-      recommendedSolutionIds: matchingSolutions.slice(0, 2),
+      coordinates: { lat: ev.lat, lng: ev.lng },
+      recommendedSolutionIds: ['sol-fitoestabilizacion-polimero', 'sol-canales-contorno'],
+      isLiveReal: true,
     });
   }
 
-  return generated;
+  return liveAlerts;
 }
 
 export function getGoogleEarthUrl(sector: MonitoredSector): string {
@@ -502,7 +439,7 @@ export function exportAlertsToCsv(alerts: EarlyWarningAlert[]): void {
   ];
   const rows = alerts.map((a) => [
     a.id,
-    a.isLiveReal ? 'Fuente Real En Vivo' : a.isManual ? 'Reporte Manual' : 'Modelo / Referencia',
+    a.isLiveReal ? 'Fuente Real En Vivo' : 'Registro Equipo / Terreno',
     a.sectorName,
     a.severity,
     a.status,

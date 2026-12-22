@@ -26,7 +26,7 @@ export type MapViewMode = 'hybrid' | 'satellite' | 'terrain' | 'earth3d';
 
 export type ActiveTab = 'monitor' | 'satelites' | 'alertas' | 'soluciones' | 'cuenca';
 
-export type SensorDataOrigin = 'real_live' | 'simulado_privado';
+export type SensorDataOrigin = 'real_live';
 
 export interface LatLngPoint {
   lat: number;
@@ -47,13 +47,10 @@ export interface EnvironmentalSensor {
   source:
     | 'Copernicus CAMS (En vivo)'
     | 'Open-Meteo Cordillera (En vivo)'
+    | 'Copernicus GloFAS Hidrología (En vivo)'
     | 'USGS Sísmico (En vivo)'
-    | 'InSAR Sentinel-1'
-    | 'Sentinel-2 Óptico'
-    | 'Piezómetro In-Situ'
-    | 'Sonda Hidroquímica'
-    | 'Estación MP10/Meteo';
-  dataOrigin?: SensorDataOrigin;
+    | 'NASA EONET (En vivo)';
+  dataOrigin: SensorDataOrigin;
   history: number[];
 }
 
@@ -86,6 +83,13 @@ export interface LiveSectorTelemetry {
     hourlyDust: number[];
     hourlySo2: number[];
   } | null;
+  hydrology: {
+    riverDischargeM3s: number;
+    meanDischargeM3s: number;
+    maxDischargeM3s: number;
+    anomalyRatio: number;
+    dailyDischarge: number[];
+  } | null;
 }
 
 export interface LiveEarthquakeEvent {
@@ -113,17 +117,31 @@ export interface LiveSentinelScene {
   previewProxyUrl: string | null;
 }
 
+export interface LiveNaturalHazardEvent {
+  id: string;
+  title: string;
+  category: string;
+  dateIso: string;
+  lat: number;
+  lng: number;
+  distanceToLosBroncesKm: number;
+  sourceUrl: string;
+}
+
 export interface LiveMonitoringPayload {
   fetchedAt: string;
   sources: {
     weather: 'online' | 'error';
     airQuality: 'online' | 'error';
+    hydrology: 'online' | 'error';
     seismic: 'online' | 'error';
     sentinel2: 'online' | 'error';
+    eonet: 'online' | 'error';
   };
   sectors: Record<string, LiveSectorTelemetry>;
   earthquakes: LiveEarthquakeEvent[];
   sentinelScenes: LiveSentinelScene[];
+  naturalEvents: LiveNaturalHazardEvent[];
   latestClearSentinelDate: string | null;
 }
 
@@ -154,6 +172,7 @@ export interface MonitoredSector {
   lastSatellitePass: string;
   liveWeather?: LiveSectorTelemetry['weather'];
   liveAirQuality?: LiveSectorTelemetry['airQuality'];
+  liveHydrology?: LiveSectorTelemetry['hydrology'];
 }
 
 export interface GeospatialCorridor {
@@ -182,6 +201,44 @@ export interface EarlyWarningAlert {
   operatorNotes?: string;
   isManual?: boolean;
   isLiveReal?: boolean;
+  authorName?: string;
+  isCloudSynced?: boolean;
+}
+
+export type EvidenceType =
+  | 'informe_sma'
+  | 'reporte_sernageomin'
+  | 'reporte_dga'
+  | 'inspeccion_terreno'
+  | 'verificacion_satelital';
+
+export type EvidenceVerificationStatus = 'pendiente' | 'verificada' | 'observada';
+
+export interface SolutionEvidence {
+  id: string;
+  solutionId: string;
+  sectorId: string;
+  evidenceType: EvidenceType;
+  title: string;
+  summary: string;
+  referenceCode: string;
+  sourceUrl: string;
+  observedDate: string;
+  responsibleName: string;
+  responsibleOrg: string;
+  verificationStatus: EvidenceVerificationStatus;
+  lat: number;
+  lng: number;
+  authorId: string;
+  authorName: string;
+  createdAtIso?: string;
+}
+
+export interface TeamMemberProfile {
+  uid: string;
+  displayName: string;
+  organization: string;
+  role: 'observador' | 'coordinador';
 }
 
 export interface PreventiveSolution {
@@ -197,6 +254,9 @@ export interface PreventiveSolution {
   implementationHorizon: string;
   status: SolutionStatus;
   isCustom?: boolean;
+  evidenceCount?: number;
+  authorName?: string;
+  isCloudSynced?: boolean;
 }
 
 export interface EnvironmentalScenario {

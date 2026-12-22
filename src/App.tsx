@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { Cloud, LogIn, LogOut, RefreshCw } from 'lucide-react';
 import { AlertsView } from './components/AlertsView';
 import { BasinOverviewView } from './components/BasinOverviewView';
 import { ManualAlertModal } from './components/ManualAlertModal';
@@ -8,32 +9,43 @@ import { SatelliteViewport } from './components/SatelliteViewport';
 import { SectorInspector } from './components/SectorInspector';
 import { SolutionsView } from './components/SolutionsView';
 import {
-  ENVIRONMENTAL_SCENARIOS,
-  INITIAL_ALERTS,
   INITIAL_SECTORS,
   INITIAL_SOLUTIONS,
 } from './data/losBroncesData';
+import { auth, signInWithGoogle, signOutGoogle } from './firebase';
+import {
+  createCloudAlert,
+  createCloudSolution,
+  ensureTeamMemberProfile,
+  seedBaseSolutionsToCloud,
+  subscribeCloudSolutions,
+  subscribeSharedAlerts,
+  updateCloudAlertStatus,
+  updateCloudSolutionStatus,
+} from './services/firestoreSync';
 import type {
   ActiveTab,
   AlertStatus,
   EarlyWarningAlert,
+  EvidenceVerificationStatus,
   LatLngPoint,
   LiveMonitoringPayload,
   MapLayerVisibility,
   MapViewMode,
   PreventiveSolution,
-  ScenarioId,
+  SolutionEvidence,
   SolutionStatus,
+  TeamMemberProfile,
 } from './types/monitoring';
 import {
-  applyScenarioAndMitigation,
-  buildDynamicScenarioAlerts,
   buildRealLiveAlerts,
+  hydrateLiveSectors,
   windCompassEs,
 } from './utils/riskEngine';
 
-const STORAGE_SOLUTIONS_KEY = 'geovigia_los_bronces_solutions_v1';
-const STORAGE_ALERTS_KEY = 'geovigia_los_bronces_alerts_v1';
+const STORAGE_SOLUTIONS_KEY = 'geovigia_los_bronces_solutions_real_v2';
+const STORAGE_ALERTS_KEY = 'geovigia_los_bronces_alerts_real_v2';
+const STORAGE_EVIDENCES_KEY = 'geovigia_los_bronces_evidences_v1';
 
 function loadStoredSolutions(): PreventiveSolution[] {
   try {
@@ -49,11 +61,22 @@ function loadStoredSolutions(): PreventiveSolution[] {
 function loadStoredAlerts(): EarlyWarningAlert[] {
   try {
     const raw = localStorage.getItem(STORAGE_ALERTS_KEY);
-    if (!raw) return INITIAL_ALERTS;
+    if (!raw) return [];
     const parsed = JSON.parse(raw) as EarlyWarningAlert[];
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_ALERTS;
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return INITIAL_ALERTS;
+    return [];
+  }
+}
+
+function loadStoredEvidences(): Record<string, SolutionEvidence[]> {
+  try {
+    const raw = localStorage.getItem(STORAGE_EVIDENCES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, SolutionEvidence[]>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
   }
 }
 
@@ -66,10 +89,18 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('monitor');
   const [selectedSectorId, setSelectedSectorId] = useState<string>('botadero-donoso');
   const [mapMode, setMapMode] = useState<MapViewMode>('hybrid');
-  const [scenarioId, setScenarioId] = useState<ScenarioId>('normal');
-  const [tick, setTick] = useState<number>(0);
 
-  // Real live satellite, atmospheric, alpine weather & USGS seismic telemetry
+  // Firebase Auth & Shared Cloud Sync State
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [teamProfile, setTeamProfile] = useState<TeamMemberProfile | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [cloudSolutions, setCloudSolutions] = useState<PreventiveSolution[] | null>(null);
+  const [cloudAlerts, setCloudAlerts] = useState<EarlyWarningAlert[]>([]);
+  const [seedingCloud, setSeedingCloud] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+
+  // 100% Real live satellite, atmospheric, hydrological (GloFAS), alpine weather, USGS seismic & NASA EONET telemetry
   const [liveData, setLiveData] = useState<LiveMonitoringPayload | null>(null);
   const [liveLoading, setLiveLoading] = useState<boolean>(true);
   const [liveError, setLiveError] = useState<string | null>(null);
@@ -89,9 +120,13 @@ export default function App() {
     seq: number;
   }>({ targetSectorId: 'overview', seq: 0 });
 
-  const [solutions, setSolutions] = useState<PreventiveSolution[]>(loadStoredSolutions);
-  const [persistedAlerts, setPersistedAlerts] = useState<EarlyWarningAlert[]>(loadStoredAlerts);
-  const [dynamicAlertOverrides, setDynamicAlertOverrides] = useState<
+  // Local fallback state (only user-created manual alerts; zero mock alerts)
+  const [localSolutions, setLocalSolutions] = useState<PreventiveSolution[]>(loadStoredSolutions);
+  const [localAlerts, setLocalAlerts] = useState<EarlyWarningAlert[]>(loadStoredAlerts);
+  const [localEvidencesBySolution, setLocalEvidencesBySolution] = useState<
+    Record<string, SolutionEvidence[]>
+  >(loadStoredEvidences);
+  const [liveAlertOverrides, setLiveAlertOverrides] = useState<
     Record<string, { status: AlertStatus; note?: string }>
   >({});
 
@@ -99,6 +134,76 @@ export default function App() {
   const [pickCoordinateMode, setPickCoordinateMode] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<LatLngPoint | null>(null);
   const [quotaExceeded, setQuotaExceeded] = useState(false);
+
+  // Subscribe to Firebase Auth state
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+      setCloudError(null);
+
+      if (nextUser && nextUser.emailVerified) {
+        try {
+          const profile = await ensureTeamMemberProfile(nextUser);
+          setTeamProfile(profile);
+        } catch (err) {
+          setCloudError(
+            err instanceof Error
+              ? err.message
+              : 'No se pudo verificar el perfil del equipo en Firebase.'
+          );
+        }
+      } else {
+        setTeamProfile(null);
+        setCloudSolutions(null);
+        setCloudAlerts([]);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Subscribe to shared Firestore collections ONLY once auth is resolved and email is verified
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified) return;
+
+    const unsubSolutions = subscribeCloudSolutions(
+      (items) => {
+        setCloudSolutions(items);
+        setCloudError(null);
+      },
+      (err) => setCloudError(err.message)
+    );
+
+    const unsubAlerts = subscribeSharedAlerts(
+      (items) => {
+        setCloudAlerts(items);
+      },
+      (err) => setCloudError(err.message)
+    );
+
+    return () => {
+      unsubSolutions();
+      unsubAlerts();
+    };
+  }, [authReady, user]);
+
+  const isCloudAuthenticated = Boolean(authReady && user && user.emailVerified);
+  const isCoordinator = Boolean(
+    isCloudAuthenticated &&
+      (teamProfile?.role === 'coordinador' || user?.email === 'visionbionica@gmail.com')
+  );
+  const cloudCatalogEmpty = isCloudAuthenticated && cloudSolutions !== null && cloudSolutions.length === 0;
+
+  const solutions = useMemo<PreventiveSolution[]>(() => {
+    if (isCloudAuthenticated && cloudSolutions && cloudSolutions.length > 0) {
+      return cloudSolutions;
+    }
+    return localSolutions.map((sol) => ({
+      ...sol,
+      evidenceCount: localEvidencesBySolution[sol.id]?.length ?? 0,
+      isCloudSynced: false,
+    }));
+  }, [isCloudAuthenticated, cloudSolutions, localSolutions, localEvidencesBySolution]);
 
   const fetchLiveTelemetry = useCallback(async (forceRefresh = false) => {
     setLiveLoading(true);
@@ -123,7 +228,7 @@ export default function App() {
     }
   }, []);
 
-  // Fetch real live satellite & atmospheric data on boot and refresh every 5 minutes
+  // Fetch real live satellite, atmospheric, hydrological & seismic data on boot and every 5 minutes
   useEffect(() => {
     fetchLiveTelemetry(false);
     const interval = window.setInterval(() => {
@@ -132,14 +237,6 @@ export default function App() {
     return () => window.clearInterval(interval);
   }, [fetchLiveTelemetry]);
 
-  // Subtle refresh tick for private in-situ model visualization
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setTick((t) => t + 1);
-    }, 6000);
-    return () => window.clearInterval(id);
-  }, []);
-
   // Listen for Google Maps Platform quota exhaustion events (Case A Defense)
   useEffect(() => {
     const handler = () => setQuotaExceeded(true);
@@ -147,40 +244,75 @@ export default function App() {
     return () => window.removeEventListener('gmp-quota-exceeded', handler);
   }, []);
 
-  // Persist user solutions & manual alerts locally
+  // Persist local fallback state
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_SOLUTIONS_KEY, JSON.stringify(solutions));
+      localStorage.setItem(STORAGE_SOLUTIONS_KEY, JSON.stringify(localSolutions));
     } catch {
       // Ignore storage quota errors
     }
-  }, [solutions]);
+  }, [localSolutions]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_ALERTS_KEY, JSON.stringify(persistedAlerts));
+      localStorage.setItem(STORAGE_ALERTS_KEY, JSON.stringify(localAlerts));
     } catch {
       // Ignore storage quota errors
     }
-  }, [persistedAlerts]);
+  }, [localAlerts]);
 
-  const activeScenario = useMemo(
-    () =>
-      ENVIRONMENTAL_SCENARIOS.find((s) => s.id === scenarioId) ??
-      ENVIRONMENTAL_SCENARIOS[0],
-    [scenarioId]
-  );
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_EVIDENCES_KEY, JSON.stringify(localEvidencesBySolution));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [localEvidencesBySolution]);
 
+  const handleSignIn = useCallback(async () => {
+    setAuthBusy(true);
+    setCloudError(null);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setCloudError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo completar el inicio de sesión con Google.'
+      );
+    } finally {
+      setAuthBusy(false);
+    }
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    setAuthBusy(true);
+    try {
+      await signOutGoogle();
+    } finally {
+      setAuthBusy(false);
+    }
+  }, []);
+
+  const handleSeedCloudCatalog = useCallback(async () => {
+    if (!user || !user.emailVerified) return;
+    setSeedingCloud(true);
+    setCloudError(null);
+    try {
+      await seedBaseSolutionsToCloud(user, INITIAL_SOLUTIONS);
+    } catch (err) {
+      setCloudError(
+        err instanceof Error ? err.message : 'No se pudo inicializar el plan base en la nube.'
+      );
+    } finally {
+      setSeedingCloud(false);
+    }
+  }, [user]);
+
+  // 100% Real live sectors (no simulated sensors, no fake jitter)
   const liveSectors = useMemo(
-    () =>
-      applyScenarioAndMitigation(
-        INITIAL_SECTORS,
-        activeScenario,
-        solutions,
-        tick,
-        liveData
-      ),
-    [activeScenario, solutions, tick, liveData]
+    () => hydrateLiveSectors(INITIAL_SECTORS, liveData),
+    [liveData]
   );
 
   const selectedSector = useMemo(
@@ -188,17 +320,10 @@ export default function App() {
     [liveSectors, selectedSectorId]
   );
 
-  // Merge REAL live alerts (USGS / Copernicus CAMS / Alpine Meteo) + simulated scenario + persisted alerts
+  // Merge ONLY 100% REAL live alerts + team-logged field alerts (zero mock alerts)
   const allAlerts = useMemo(() => {
-    const realAlerts = buildRealLiveAlerts(liveSectors, liveData, solutions);
-    const scenarioAlerts = buildDynamicScenarioAlerts(
-      liveSectors,
-      activeScenario,
-      solutions
-    );
-
-    const combinedDynamic = [...realAlerts, ...scenarioAlerts].map((a) => {
-      const override = dynamicAlertOverrides[a.id];
+    const realAlerts = buildRealLiveAlerts(liveSectors, liveData, solutions).map((a) => {
+      const override = liveAlertOverrides[a.id];
       if (!override) return a;
       return {
         ...a,
@@ -207,8 +332,18 @@ export default function App() {
       };
     });
 
-    return [...combinedDynamic, ...persistedAlerts];
-  }, [liveSectors, liveData, activeScenario, solutions, dynamicAlertOverrides, persistedAlerts]);
+    return isCloudAuthenticated
+      ? [...realAlerts, ...cloudAlerts, ...localAlerts]
+      : [...realAlerts, ...localAlerts];
+  }, [
+    liveSectors,
+    liveData,
+    solutions,
+    liveAlertOverrides,
+    isCloudAuthenticated,
+    cloudAlerts,
+    localAlerts,
+  ]);
 
   const openCriticalCount = useMemo(
     () => allAlerts.filter((a) => a.severity === 'critica' && a.status !== 'resuelta').length,
@@ -220,22 +355,27 @@ export default function App() {
     [allAlerts]
   );
 
-  // Real live meteorology summary for the Los Bronces pit sector when in Actual mode
   const liveMeteoHeadline = useMemo(() => {
-    if (activeScenario.id !== 'normal') return activeScenario.meteoSummary;
     const donoso = liveData?.sectors['botadero-donoso'];
     const tortolas = liveData?.sectors['las-tortolas'];
-    if (!donoso?.weather) return activeScenario.meteoSummary;
+    const cuenca = liveData?.sectors['cuenca-san-francisco'];
+    if (!donoso?.weather) {
+      return liveLoading
+        ? 'Consultando satélites ESA Sentinel-2, Copernicus CAMS, GloFAS, Open-Meteo y USGS…'
+        : 'Sin conexión a fuentes reales — intenta re-sincronizar.';
+    }
     const w = donoso.weather;
     const pm10 = tortolas?.airQuality?.pm10;
-    return `En vivo Los Bronces: ${w.temperatureC}°C · Viento ${w.windGustsKmh} km/h ${windCompassEs(
+    const caudal = cuenca?.hydrology?.riverDischargeM3s;
+    return `Los Bronces: ${w.temperatureC}°C · Viento ${w.windGustsKmh} km/h ${windCompassEs(
       w.windDirectionDeg
     )} · Iso 0°C: ${w.freezingLevelM.toLocaleString('es-CL')} m${
       pm10 !== undefined ? ` · Las Tórtolas MP10: ${pm10} µg/m³` : ''
-    }`;
-  }, [activeScenario, liveData]);
+    }${caudal !== undefined ? ` · Caudal GloFAS: ${caudal} m³/s` : ''}`;
+  }, [liveData, liveLoading]);
 
   const orbitalDateStr = liveData?.latestClearSentinelDate ?? getYesterdayUtcIsoDate();
+  const latestSentinelScene = liveData?.sentinelScenes[0] ?? null;
 
   const handleSelectSector = useCallback((sectorId: string) => {
     setSelectedSectorId(sectorId);
@@ -259,28 +399,51 @@ export default function App() {
   }, []);
 
   const handleUpdateSolutionStatus = useCallback(
-    (solutionId: string, nextStatus: SolutionStatus) => {
-      setSolutions((prev) =>
+    async (solutionId: string, nextStatus: SolutionStatus) => {
+      const target = solutions.find((s) => s.id === solutionId);
+      if (isCloudAuthenticated && target?.isCloudSynced) {
+        try {
+          await updateCloudSolutionStatus(solutionId, nextStatus);
+        } catch (err) {
+          setCloudError(
+            err instanceof Error ? err.message : 'Error al actualizar el estado en la nube.'
+          );
+        }
+        return;
+      }
+
+      setLocalSolutions((prev) =>
         prev.map((s) => (s.id === solutionId ? { ...s, status: nextStatus } : s))
       );
     },
-    []
+    [isCloudAuthenticated, solutions]
   );
 
-  const handleActivateSolutionStep = useCallback((solutionId: string) => {
-    setSolutions((prev) =>
-      prev.map((s) => {
-        if (s.id !== solutionId) return s;
-        const next: SolutionStatus =
-          s.status === 'recomendada' ? 'en_ejecucion' : 'implementada';
-        return { ...s, status: next };
-      })
-    );
-  }, []);
+  const handleActivateSolutionStep = useCallback(
+    (solutionId: string) => {
+      const current = solutions.find((s) => s.id === solutionId);
+      if (!current) return;
+      const next: SolutionStatus =
+        current.status === 'recomendada' ? 'en_ejecucion' : 'implementada';
+      void handleUpdateSolutionStatus(solutionId, next);
+    },
+    [solutions, handleUpdateSolutionStatus]
+  );
 
   const handleAddSolution = useCallback(
-    (payload: Omit<PreventiveSolution, 'id' | 'code'>) => {
-      setSolutions((prev) => {
+    async (payload: Omit<PreventiveSolution, 'id' | 'code'>) => {
+      if (isCloudAuthenticated && user) {
+        try {
+          await createCloudSolution(user, payload, solutions.length + 1);
+        } catch (err) {
+          setCloudError(
+            err instanceof Error ? err.message : 'Error al guardar solución en la nube.'
+          );
+        }
+        return;
+      }
+
+      setLocalSolutions((prev) => {
         const nextNum = prev.length + 1;
         const created: PreventiveSolution = {
           ...payload,
@@ -290,19 +453,54 @@ export default function App() {
         return [created, ...prev];
       });
     },
+    [isCloudAuthenticated, user, solutions.length]
+  );
+
+  const handleAddLocalEvidence = useCallback(
+    (solutionId: string, evidence: SolutionEvidence) => {
+      setLocalEvidencesBySolution((prev) => ({
+        ...prev,
+        [solutionId]: [evidence, ...(prev[solutionId] ?? [])],
+      }));
+    },
+    []
+  );
+
+  const handleUpdateLocalEvidenceStatus = useCallback(
+    (solutionId: string, evidenceId: string, status: EvidenceVerificationStatus) => {
+      setLocalEvidencesBySolution((prev) => ({
+        ...prev,
+        [solutionId]: (prev[solutionId] ?? []).map((ev) =>
+          ev.id === evidenceId ? { ...ev, verificationStatus: status } : ev
+        ),
+      }));
+    },
     []
   );
 
   const handleUpdateAlertStatus = useCallback(
-    (alertId: string, status: AlertStatus, note?: string) => {
-      if (alertId.startsWith('sim-') || alertId.startsWith('live-')) {
-        setDynamicAlertOverrides((prev) => ({
+    async (alertId: string, status: AlertStatus, note?: string) => {
+      if (alertId.startsWith('live-')) {
+        setLiveAlertOverrides((prev) => ({
           ...prev,
           [alertId]: { status, note: note ?? prev[alertId]?.note },
         }));
         return;
       }
-      setPersistedAlerts((prev) =>
+
+      const cloudTarget = cloudAlerts.find((a) => a.id === alertId);
+      if (isCloudAuthenticated && cloudTarget) {
+        try {
+          await updateCloudAlertStatus(alertId, status, note ?? cloudTarget.operatorNotes ?? '');
+        } catch (err) {
+          setCloudError(
+            err instanceof Error ? err.message : 'Error al actualizar alerta compartida.'
+          );
+        }
+        return;
+      }
+
+      setLocalAlerts((prev) =>
         prev.map((a) =>
           a.id === alertId
             ? { ...a, status, operatorNotes: note !== undefined ? note : a.operatorNotes }
@@ -310,11 +508,25 @@ export default function App() {
         )
       );
     },
-    []
+    [cloudAlerts, isCloudAuthenticated]
   );
 
   const handleCreateManualAlert = useCallback(
-    (payload: Omit<EarlyWarningAlert, 'id' | 'detectedAt' | 'status'>) => {
+    async (payload: Omit<EarlyWarningAlert, 'id' | 'detectedAt' | 'status'>) => {
+      if (isCloudAuthenticated && user) {
+        try {
+          await createCloudAlert(user, payload);
+          setPickedCoords(null);
+          setSelectedSectorId(payload.sectorId);
+          setActiveTab('alertas');
+        } catch (err) {
+          setCloudError(
+            err instanceof Error ? err.message : 'Error al emitir alerta compartida.'
+          );
+        }
+        return;
+      }
+
       const nowStr = new Date().toLocaleTimeString('es-CL', {
         hour: '2-digit',
         minute: '2-digit',
@@ -325,12 +537,12 @@ export default function App() {
         detectedAt: `Hoy · ${nowStr} CLT`,
         status: 'activa',
       };
-      setPersistedAlerts((prev) => [created, ...prev]);
+      setLocalAlerts((prev) => [created, ...prev]);
       setPickedCoords(null);
       setSelectedSectorId(payload.sectorId);
       setActiveTab('alertas');
     },
-    []
+    [isCloudAuthenticated, user]
   );
 
   const handleLocateFromOtherView = useCallback((sectorId: string, use3D = false) => {
@@ -398,8 +610,8 @@ export default function App() {
             [
               ['monitor', 'Monitor Satelital'],
               ['satelites', 'Satélites en Vivo'],
-              ['alertas', 'Alertas Tempranas'],
-              ['soluciones', 'Soluciones Preventivas'],
+              ['alertas', 'Anomalías y Alertas'],
+              ['soluciones', 'Soluciones y Evidencias'],
               ['cuenca', 'Estaciones y Cuenca'],
             ] as [ActiveTab, string][]
           ).map(([tab, label]) => {
@@ -427,48 +639,30 @@ export default function App() {
             onClick={() => setAlertModalOpen(true)}
             className="px-4 py-2 text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white rounded-md transition-colors whitespace-nowrap shrink-0"
           >
-            Emitir Alerta
+            Registrar Hallazgo
           </button>
         </div>
       </header>
 
-      {/* Workspace Telemetry & Real Satellite Sync Toolbar */}
+      {/* 100% Real-Time Telemetry & Cloud Team Session Toolbar */}
       <div className="shrink-0 px-5 py-2 border-b border-slate-800/90 bg-[#080C12] flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-slate-400 whitespace-nowrap">Modo de análisis:</span>
-          <div
-            className="inline-flex items-center p-0.5 bg-[#0B111B] border border-slate-800 rounded-md overflow-x-auto"
-            role="group"
-            aria-label="Selector de datos en vivo y simulador de escenarios"
-          >
-            {ENVIRONMENTAL_SCENARIOS.map((sc) => (
-              <button
-                key={sc.id}
-                type="button"
-                onClick={() => setScenarioId(sc.id)}
-                className={`px-2.5 py-1 text-[11px] font-medium rounded-sm transition-colors whitespace-nowrap shrink-0 ${
-                  scenarioId === sc.id
-                    ? sc.id === 'normal'
-                      ? 'bg-emerald-500/15 text-emerald-300'
-                      : 'bg-amber-500/20 text-amber-200'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-                title={sc.description}
-              >
-                {sc.id === 'normal' ? 'En Vivo Real' : sc.shortLabel}
-              </button>
-            ))}
-          </div>
-          <span className="hidden xl:inline text-[11px] font-mono tabular-nums text-slate-400 ml-1">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <span className="text-[11px] font-mono font-medium text-emerald-400 whitespace-nowrap">
+            ● 100% Datos Reales en Vivo
+          </span>
+          <span className="text-slate-700" aria-hidden="true">
+            |
+          </span>
+          <span className="text-[11px] font-mono tabular-nums text-slate-300 truncate">
             {liveMeteoHeadline}
           </span>
         </div>
 
-        <div className="flex items-center gap-4 text-[11px] font-mono tabular-nums">
+        <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums">
           <button
             type="button"
             onClick={() => setActiveTab('alertas')}
-            className="inline-flex items-center gap-2.5 text-slate-300 hover:text-white transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-2 text-slate-300 hover:text-white transition-colors whitespace-nowrap"
           >
             <span className={openCriticalCount > 0 ? 'text-red-400 font-semibold' : 'text-slate-400'}>
               ✖ {openCriticalCount} Críticas
@@ -486,19 +680,63 @@ export default function App() {
             onClick={() => fetchLiveTelemetry(true)}
             disabled={liveLoading}
             className="px-2.5 py-1 bg-[#0B111B] hover:bg-slate-800 border border-slate-800 rounded-sm text-slate-300 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-60"
-            title="Sincronizar ahora con ESA Sentinel-2, Copernicus CAMS, Open-Meteo y USGS"
+            title="Actualizar ahora desde ESA Sentinel-2, Copernicus CAMS, GloFAS, Open-Meteo, USGS y NASA EONET"
           >
             <RefreshCw className={`w-3 h-3 text-cyan-400 ${liveLoading ? 'animate-spin' : ''}`} />
             <span>
               {liveLoading
                 ? 'Sincronizando…'
                 : liveData
-                ? 'Datos reales activos'
+                ? 'Actualizar ahora'
                 : 'Reintentar enlace'}
             </span>
           </button>
+
+          {/* Firebase Team Cloud Session Control */}
+          {isCloudAuthenticated && user ? (
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-[#0B111B] border border-emerald-500/35 rounded-sm text-slate-200 whitespace-nowrap">
+              <Cloud className="w-3 h-3 text-emerald-400" />
+              <span className="max-w-[140px] truncate font-sans text-[11px]">
+                {teamProfile?.displayName || user.displayName || 'Equipo'}
+              </span>
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={handleSignOut}
+                className="text-slate-400 hover:text-white inline-flex items-center gap-1 pl-1.5 border-l border-slate-800"
+                title="Cerrar sesión compartida"
+              >
+                <LogOut className="w-3 h-3" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={handleSignIn}
+              className="px-2.5 py-1 bg-[#0B111B] hover:bg-slate-800 border border-cyan-500/40 rounded-sm text-cyan-300 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-60"
+              title="Iniciar sesión con Google para sincronizar evidencias y alertas en equipo"
+            >
+              <LogIn className="w-3 h-3" />
+              <span className="font-sans">Acceso Equipo</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Non-blocking Cloud Sync Error Strip */}
+      {cloudError && (
+        <div className="shrink-0 px-5 py-2 bg-red-950/40 border-b border-red-500/30 text-xs text-red-200 flex items-center justify-between gap-4">
+          <span className="truncate">{cloudError}</span>
+          <button
+            type="button"
+            onClick={() => setCloudError(null)}
+            className="text-red-300 hover:text-white whitespace-nowrap shrink-0"
+          >
+            Ocultar
+          </button>
+        </div>
+      )}
 
       {/* Main Content Stage */}
       <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
@@ -560,8 +798,18 @@ export default function App() {
           <SolutionsView
             solutions={solutions}
             sectors={liveSectors}
+            user={user}
+            isCoordinator={isCoordinator}
+            cloudCatalogEmpty={cloudCatalogEmpty}
+            seedingCloud={seedingCloud}
+            latestSentinelScene={latestSentinelScene}
+            localEvidencesBySolution={localEvidencesBySolution}
+            onAddLocalEvidence={handleAddLocalEvidence}
+            onUpdateLocalEvidenceStatus={handleUpdateLocalEvidenceStatus}
             onUpdateStatus={handleUpdateSolutionStatus}
             onAddSolution={handleAddSolution}
+            onSeedCloudCatalog={handleSeedCloudCatalog}
+            onSignIn={handleSignIn}
           />
         )}
 

@@ -65,10 +65,10 @@ export function AlertsView({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-800 pb-5">
           <div>
             <h1 className="text-xl font-semibold text-slate-100">
-              Centro de Alertas Tempranas Ambientales
+              Anomalías Reales y Alertas Tempranas
             </h1>
             <p className="text-sm text-slate-400 mt-1">
-              Detección satelital InSAR/óptica e instrumental en relaves, botaderos y cuencas bajo umbrales DS 248 y NCh 1333.
+              Anomalías detectadas en tiempo real desde fuentes públicas (USGS sismos, Copernicus CAMS aire/polvo, Open-Meteo isoterma/viento, GloFAS caudales y NASA EONET) más hallazgos registrados por tu equipo.
             </p>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
@@ -86,7 +86,7 @@ export function AlertsView({
               className="px-3.5 py-2 text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
-              Registrar Alerta Manual
+              Registrar Hallazgo
             </button>
           </div>
         </div>
@@ -94,21 +94,21 @@ export function AlertsView({
         {/* Summary Metrics Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
-            <p className="text-xs text-slate-400">Alertas Críticas Abiertas</p>
+            <p className="text-xs text-slate-400">Anomalías Críticas Abiertas</p>
             <p className="text-2xl font-mono font-semibold tabular-nums text-red-400 mt-1">
               {counts.critica}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Requieren contención inmediata y notificación SMA / SERNAGEOMIN
+              Superan umbrales críticos reales o reportes urgentes del equipo
             </p>
           </div>
           <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
-            <p className="text-xs text-slate-400">Alertas Preventivas Activas</p>
+            <p className="text-xs text-slate-400">Anomalías Preventivas Activas</p>
             <p className="text-2xl font-mono font-semibold tabular-nums text-amber-400 mt-1">
               {counts.preventiva}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Desviaciones tempranas mitigables antes de excedencia normativa
+              Desviaciones reales detectadas por satélites, sismos o meteorología
             </p>
           </div>
           <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
@@ -191,10 +191,14 @@ export function AlertsView({
           <div className="p-10 text-center bg-[#0B111B] border border-slate-800 rounded-md">
             <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto mb-3" />
             <p className="text-sm font-medium text-slate-200">
-              No hay alertas que coincidan con los filtros actuales
+              {alerts.length === 0
+                ? 'Sin anomalías reales fuera de umbral en este momento'
+                : 'No hay alertas que coincidan con los filtros actuales'}
             </p>
-            <p className="text-xs text-slate-400 mt-1">
-              Ajusta el filtro de severidad o simula un escenario hidrometeorológico desde la barra superior.
+            <p className="text-xs text-slate-400 mt-1 max-w-xl mx-auto">
+              {alerts.length === 0
+                ? 'Todas las fuentes en vivo (USGS, Copernicus CAMS, Open-Meteo, GloFAS y NASA EONET) registran condiciones dentro de rango. Si detectas una anomalía en terreno o en un informe oficial, regístrala con "Registrar Hallazgo".'
+                : 'Ajusta el filtro de severidad o estado para ver todos los registros.'}
             </p>
           </div>
         ) : (

@@ -78,8 +78,8 @@ export function OrbitalFeedsPanel({
           </div>
         )}
 
-        {/* Source Connectivity Summary */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Source Connectivity Summary (6 Real Public Sources) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
             <p className="text-xs text-slate-400">ESA Copernicus Sentinel-2 L2A</p>
             <p className="text-sm font-mono font-semibold text-slate-100 mt-1">
@@ -104,7 +104,21 @@ export function OrbitalFeedsPanel({
                 : '✖ Sin conexión'}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              MP10, PM2.5, Polvo Mineral, SO₂, AOD
+              MP10, MP2.5, Polvo Mineral, SO₂, AOD
+            </p>
+          </div>
+
+          <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
+            <p className="text-xs text-slate-400">Copernicus GloFAS Hidrología</p>
+            <p className="text-sm font-mono font-semibold text-slate-100 mt-1">
+              {liveData?.sources.hydrology === 'online'
+                ? '● En vivo (Caudales m³/s)'
+                : loading
+                ? 'Consultando…'
+                : '✖ Sin conexión'}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Descarga hídrica y anomalía de crecida en cuenca
             </p>
           </div>
 
@@ -133,6 +147,20 @@ export function OrbitalFeedsPanel({
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">
               Última sincronización: {fetchedLabel}
+            </p>
+          </div>
+
+          <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
+            <p className="text-xs text-slate-400">NASA EONET Eventos Naturales</p>
+            <p className="text-sm font-mono font-semibold text-slate-100 mt-1">
+              {liveData?.sources.eonet === 'online'
+                ? `● En vivo (${liveData.naturalEvents.length} activos)`
+                : loading
+                ? 'Consultando…'
+                : '✖ Sin conexión'}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Incendios, deslizamientos y tormentas Chile Central
             </p>
           </div>
         </div>
@@ -239,12 +267,12 @@ export function OrbitalFeedsPanel({
           )}
         </section>
 
-        {/* Live Copernicus CAMS & Alpine Meteorology Table across the 6 sectors */}
+        {/* Live Copernicus CAMS, Alpine Meteorology & GloFAS Table across the 6 sectors */}
         <section className="space-y-3">
           <div className="flex items-center gap-2">
             <Wind className="w-4 h-4 text-cyan-400" />
             <h2 className="text-sm font-semibold text-slate-100">
-              Lecturas Atmosféricas y Meteorológicas Reales por Sector (En Vivo)
+              Lecturas Atmosféricas, Meteorológicas e Hidrológicas Reales por Sector (En Vivo)
             </h2>
           </div>
 
@@ -259,13 +287,14 @@ export function OrbitalFeedsPanel({
                   <th className="py-2.5 px-3 font-medium text-right">MP10 (µg/m³)</th>
                   <th className="py-2.5 px-3 font-medium text-right">Polvo (µg/m³)</th>
                   <th className="py-2.5 px-3 font-medium text-right">SO₂ (µg/m³)</th>
-                  <th className="py-2.5 px-4 font-medium text-right">AOD</th>
+                  <th className="py-2.5 px-4 font-medium text-right">Caudal GloFAS</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80 font-mono tabular-nums">
                 {sectors.map((s) => {
                   const wx = s.liveWeather;
                   const aq = s.liveAirQuality;
+                  const hy = s.liveHydrology;
                   return (
                     <tr key={s.id} className="hover:bg-slate-900/50">
                       <td className="py-2.5 px-4 font-sans">
@@ -296,8 +325,8 @@ export function OrbitalFeedsPanel({
                       <td className="py-2.5 px-3 text-right text-slate-200">
                         {aq ? aq.so2.toFixed(1) : '—'}
                       </td>
-                      <td className="py-2.5 px-4 text-right text-slate-300">
-                        {aq ? aq.aod.toFixed(2) : '—'}
+                      <td className="py-2.5 px-4 text-right text-emerald-300 whitespace-nowrap">
+                        {hy ? `${hy.riverDischargeM3s.toFixed(2)} m³/s` : '—'}
                       </td>
                     </tr>
                   );
@@ -393,8 +422,8 @@ export function OrbitalFeedsPanel({
 
         {/* Scientific Transparency Note */}
         <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800 text-xs text-slate-400 leading-relaxed">
-          <span className="text-slate-200 font-medium">Transparencia de fuentes de datos:</span>{' '}
-          Las mediciones de calidad del aire y polvo (Copernicus CAMS), clima e isoterma 0°C en alta cordillera (Open-Meteo), sismos cercanos (USGS) y pasadas ópticas satelitales (ESA Sentinel-2 L2A / NASA GIBS) son <span className="text-emerald-300">datos reales consultados en vivo</span>. Los sensores internos de muros de relaves y drenes privados (piezómetros de muro y sondas de pH dentro de concesiones privadas sin API pública) permanecen etiquetados como <span className="text-slate-300">Modelo In-Situ Privado</span> hasta que se integren mediante telemetría propia o reportes públicos SMA/DGA.
+          <span className="text-emerald-300 font-medium">Modo Estricto 100% Datos Reales:</span>{' '}
+          Todas las métricas y anomalías mostradas provienen exclusivamente de fuentes públicas abiertas consultadas en tiempo real (ESA Sentinel-2 L2A, Copernicus CAMS, Copernicus GloFAS, Open-Meteo Cordillera, Red Sísmica USGS y NASA EONET/GIBS) más los hallazgos y evidencias verificables que registre tu equipo. Los instrumentos privados internos de faena sin API pública han sido excluidos para evitar cualquier dato simulado.
         </div>
       </div>
     </div>

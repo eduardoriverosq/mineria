@@ -1,0 +1,391 @@
+{
+  "entities": {
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Public environmental monitoring team profile without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "organization": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["observador", "coordinador"]
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["team"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "organization", "role", "visibility", "createdAt", "updatedAt"]
+    },
+    "PreventiveSolution": {
+      "title": "PreventiveSolution",
+      "description": "Shared preventive engineering solution for Los Bronces tailings, waste dumps, glaciers, and watersheds.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "sectorIds": {
+          "type": "array",
+          "description": "Bounded list of 1 to 6 sector IDs"
+        },
+        "hazardType": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Geotecnia y Estabilidad",
+            "Hidroquímica y DAR",
+            "Control de Polvo y Glaciares",
+            "Monitoreo Satelital",
+            "Contención Hídrica"
+          ]
+        },
+        "engineeringAction": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1200
+        },
+        "monitoringVerification": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 600
+        },
+        "expectedRiskReductionPct": {
+          "type": "number"
+        },
+        "implementationHorizon": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["recomendada", "en_ejecucion", "implementada"]
+        },
+        "isCustom": {
+          "type": "boolean"
+        },
+        "evidenceCount": {
+          "type": "number"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["team"]
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "code",
+        "title",
+        "sectorIds",
+        "hazardType",
+        "category",
+        "engineeringAction",
+        "monitoringVerification",
+        "expectedRiskReductionPct",
+        "implementationHorizon",
+        "status",
+        "isCustom",
+        "evidenceCount",
+        "visibility",
+        "authorId",
+        "authorName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SolutionEvidence": {
+      "title": "SolutionEvidence",
+      "description": "Verifiable compliance evidence (SMA, SERNAGEOMIN, DGA, field inspection, or satellite check) linked to a preventive solution.",
+      "type": "object",
+      "properties": {
+        "solutionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sectorId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "evidenceType": {
+          "type": "string",
+          "enum": [
+            "informe_sma",
+            "reporte_sernageomin",
+            "reporte_dga",
+            "inspeccion_terreno",
+            "verificacion_satelital"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1200
+        },
+        "referenceCode": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "sourceUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https://.*)$"
+        },
+        "observedDate": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "responsibleName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "responsibleOrg": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["pendiente", "verificada", "observada"]
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["team"]
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "solutionId",
+        "sectorId",
+        "evidenceType",
+        "title",
+        "summary",
+        "referenceCode",
+        "sourceUrl",
+        "observedDate",
+        "responsibleName",
+        "responsibleOrg",
+        "verificationStatus",
+        "lat",
+        "lng",
+        "visibility",
+        "authorId",
+        "authorName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedAlert": {
+      "title": "SharedAlert",
+      "description": "Shared environmental early warning alert and operator acknowledgment log.",
+      "type": "object",
+      "properties": {
+        "sectorId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sectorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["critica", "preventiva", "observacion"]
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1200
+        },
+        "metricSummary": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "regulatoryRef": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "detectedAtLabel": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["activa", "reconocida", "resuelta"]
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "recommendedSolutionIds": {
+          "type": "array",
+          "description": "Bounded list of up to 6 solution IDs"
+        },
+        "operatorNotes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "isManual": {
+          "type": "boolean"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["team"]
+        },
+        "authorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sectorId",
+        "sectorName",
+        "severity",
+        "category",
+        "title",
+        "detail",
+        "metricSummary",
+        "regulatoryRef",
+        "detectedAtLabel",
+        "status",
+        "lat",
+        "lng",
+        "recommendedSolutionIds",
+        "operatorNotes",
+        "isManual",
+        "visibility",
+        "authorId",
+        "authorName",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/teamMembers/{userId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Verified monitoring team members (public non-PII profiles)."
+    },
+    "/preventiveSolutions/{solutionId}": {
+      "schema": { "$ref": "#/entities/PreventiveSolution" },
+      "description": "Shared preventive engineering solutions for Los Bronces sectors."
+    },
+    "/preventiveSolutions/{solutionId}/evidences/{evidenceId}": {
+      "schema": { "$ref": "#/entities/SolutionEvidence" },
+      "description": "Verifiable regulatory, field, and satellite evidence records for each preventive solution."
+    },
+    "/sharedAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SharedAlert" },
+      "description": "Shared environmental early warning alerts and operator acknowledgment log."
+    }
+  }
+}

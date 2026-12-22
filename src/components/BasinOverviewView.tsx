@@ -4,7 +4,6 @@ import type { MonitoredSector, PreventiveSolution } from '../types/monitoring';
 import {
   evaluateSectorRisk,
   getGoogleEarthUrl,
-  getSectorMitigationFactor,
   riskLabelEs,
   sectorCategoryLabelEs,
 } from '../utils/riskEngine';
@@ -42,24 +41,22 @@ export function BasinOverviewView({
                 <th className="py-3 px-4 font-medium">Sector / Código</th>
                 <th className="py-3 px-4 font-medium">Tipología</th>
                 <th className="py-3 px-4 font-medium text-right">Cota (msnm)</th>
-                <th className="py-3 px-4 font-medium text-right">Área (ha)</th>
-                <th className="py-3 px-4 font-medium">Estado Riesgo</th>
-                <th className="py-3 px-4 font-medium text-right">Mitigación</th>
+                <th className="py-3 px-4 font-medium text-right">MP10 Real</th>
+                <th className="py-3 px-4 font-medium text-right">Caudal GloFAS</th>
+                <th className="py-3 px-4 font-medium">Estado Real</th>
                 <th className="py-3 px-4 font-medium text-right">Acciones Satelitales</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/80 text-xs">
               {sectors.map((sector) => {
                 const risk = evaluateSectorRisk(sector);
-                const mitigationPct = Math.round(
-                  getSectorMitigationFactor(sector.id, solutions) * 100
-                );
+                const solCount = solutions.filter((s) => s.sectorIds.includes(sector.id)).length;
                 return (
                   <tr key={sector.id} className="hover:bg-slate-900/50 transition-colors">
                     <td className="py-3 px-4">
                       <p className="font-medium text-slate-100">{sector.name}</p>
                       <p className="text-[11px] font-mono text-slate-500">
-                        {sector.code} · {sector.commune}
+                        {sector.code} · {sector.commune} · {solCount} medidas
                       </p>
                     </td>
                     <td className="py-3 px-4 text-slate-300 whitespace-nowrap">
@@ -68,8 +65,11 @@ export function BasinOverviewView({
                     <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-200">
                       {sector.elevationM.toLocaleString('es-CL')}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-300">
-                      {sector.areaHa.toLocaleString('es-CL')}
+                    <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-200">
+                      {sector.liveAirQuality ? `${sector.liveAirQuality.pm10} µg/m³` : '—'}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono tabular-nums text-cyan-300">
+                      {sector.liveHydrology ? `${sector.liveHydrology.riverDischargeM3s} m³/s` : '—'}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <span
@@ -88,9 +88,6 @@ export function BasinOverviewView({
                           : '● '}
                         {riskLabelEs(risk.level)}
                       </span>
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-emerald-400">
-                      -{mitigationPct}%
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">

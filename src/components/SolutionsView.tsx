@@ -1,17 +1,45 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, Plus, ShieldCheck, X } from 'lucide-react';
+import type { User } from 'firebase/auth';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  CloudUpload,
+  FileCheck2,
+  Plus,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import type {
+  EvidenceVerificationStatus,
+  LiveSentinelScene,
   MonitoredSector,
   PreventiveSolution,
   SolutionCategory,
+  SolutionEvidence,
   SolutionStatus,
 } from '../types/monitoring';
+import { SolutionEvidenceDrawer } from './SolutionEvidenceDrawer';
 
 interface SolutionsViewProps {
   solutions: PreventiveSolution[];
   sectors: MonitoredSector[];
+  user: User | null;
+  isCoordinator: boolean;
+  cloudCatalogEmpty: boolean;
+  seedingCloud: boolean;
+  latestSentinelScene: LiveSentinelScene | null;
+  localEvidencesBySolution: Record<string, SolutionEvidence[]>;
+  onAddLocalEvidence: (solutionId: string, evidence: SolutionEvidence) => void;
+  onUpdateLocalEvidenceStatus: (
+    solutionId: string,
+    evidenceId: string,
+    status: EvidenceVerificationStatus
+  ) => void;
   onUpdateStatus: (solutionId: string, status: SolutionStatus) => void;
   onAddSolution: (solution: Omit<PreventiveSolution, 'id' | 'code'>) => void;
+  onSeedCloudCatalog: () => void;
+  onSignIn: () => void;
 }
 
 const CATEGORIES: SolutionCategory[] = [
@@ -25,11 +53,24 @@ const CATEGORIES: SolutionCategory[] = [
 export function SolutionsView({
   solutions,
   sectors,
+  user,
+  isCoordinator,
+  cloudCatalogEmpty,
+  seedingCloud,
+  latestSentinelScene,
+  localEvidencesBySolution,
+  onAddLocalEvidence,
+  onUpdateLocalEvidenceStatus,
   onUpdateStatus,
   onAddSolution,
+  onSeedCloudCatalog,
+  onSignIn,
 }: SolutionsViewProps) {
   const [selectedCategory, setSelectedCategory] = useState<SolutionCategory | 'todas'>('todas');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [expandedSolutionId, setExpandedSolutionId] = useState<string | null>(
+    solutions[0]?.id ?? null
+  );
 
   // Custom preventive solution form state
   const [title, setTitle] = useState('');
@@ -47,12 +88,20 @@ export function SolutionsView({
   }, [solutions, selectedCategory]);
 
   const stats = useMemo(() => {
+    const totalEvidences = solutions.reduce((acc, sol) => {
+      const count = sol.isCloudSynced
+        ? sol.evidenceCount ?? 0
+        : (localEvidencesBySolution[sol.id]?.length ?? 0);
+      return acc + count;
+    }, 0);
+
     return {
       implementadas: solutions.filter((s) => s.status === 'implementada').length,
       enEjecucion: solutions.filter((s) => s.status === 'en_ejecucion').length,
       recomendadas: solutions.filter((s) => s.status === 'recomendada').length,
+      evidencias: totalEvidences,
     };
-  }, [solutions]);
+  }, [solutions, localEvidencesBySolution]);
 
   const toggleFormSector = (sectorId: string) => {
     setSelectedSectorIds((prev) =>
@@ -97,10 +146,10 @@ export function SolutionsView({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-800 pb-5">
           <div>
             <h1 className="text-xl font-semibold text-slate-100">
-              Plan de Soluciones Preventivas y Mitigación
+              Plan de Soluciones Preventivas y Evidencias Verificables
             </h1>
             <p className="text-sm text-slate-400 mt-1">
-              Medidas de ingeniería geotécnica, control de drenaje ácido, supresión de polvo y resguardo glaciar. Al activarlas se recalcula el riesgo en tiempo real.
+              Seguimiento compartido de medidas de ingeniería geotécnica, control de DAR y resguardo glaciar con respaldo documental SMA, SERNAGEOMIN, DGA, inspecciones en terreno y escenas Sentinel-2.
             </p>
           </div>
           <button
@@ -113,6 +162,47 @@ export function SolutionsView({
           </button>
         </div>
 
+        {/* Cloud Team Sync / Initialization Notice */}
+        {!user ? (
+          <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-xs font-semibold text-slate-100">
+                Sincronización compartida en la nube desactivada (modo local)
+              </p>
+              <p className="text-xs text-slate-400">
+                Inicia sesión con tu cuenta de Google para compartir estados de medidas, alertas y evidencias verificables en tiempo real con todo tu equipo ambiental.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onSignIn}
+              className="px-3.5 py-2 text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              Iniciar sesión con Google
+            </button>
+          </div>
+        ) : cloudCatalogEmpty ? (
+          <div className="p-4 rounded-md bg-[#0B111B] border border-cyan-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-xs font-semibold text-slate-100">
+                Base compartida de Los Bronces lista para inicializar
+              </p>
+              <p className="text-xs text-slate-400">
+                Tu cuenta está conectada a Firebase. Carga las medidas preventivas base en la nube compartida para comenzar a registrar evidencias verificables en equipo.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={seedingCloud}
+              onClick={onSeedCloudCatalog}
+              className="px-3.5 py-2 text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+            >
+              <CloudUpload className="w-3.5 h-3.5" />
+              {seedingCloud ? 'Cargando plan base…' : 'Cargar plan base en la nube'}
+            </button>
+          </div>
+        ) : null}
+
         {/* Inline Add Preventive Solution Form */}
         {showAddForm && (
           <form
@@ -124,7 +214,9 @@ export function SolutionsView({
                 Nueva Medida Preventiva de Ingeniería
               </h2>
               <span className="text-xs text-slate-400">
-                Se activará inmediatamente sobre los sectores seleccionados
+                {user
+                  ? 'Se guardará en la base compartida del equipo'
+                  : 'Se guardará en el navegador actual'}
               </span>
             </div>
 
@@ -270,7 +362,7 @@ export function SolutionsView({
         )}
 
         {/* Portfolio Summary */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
             <p className="text-xs text-slate-400">Implementadas y Operativas</p>
             <p className="text-2xl font-mono font-semibold tabular-nums text-emerald-400 mt-1">
@@ -287,6 +379,12 @@ export function SolutionsView({
             <p className="text-xs text-slate-400">Recomendadas Pendientes</p>
             <p className="text-2xl font-mono font-semibold tabular-nums text-amber-400 mt-1">
               {stats.recomendadas}
+            </p>
+          </div>
+          <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
+            <p className="text-xs text-slate-400">Evidencias Verificables</p>
+            <p className="text-2xl font-mono font-semibold tabular-nums text-slate-100 mt-1">
+              {stats.evidencias}
             </p>
           </div>
         </div>
@@ -328,6 +426,11 @@ export function SolutionsView({
               .filter(Boolean)
               .join(' · ');
 
+            const evidenceCount = sol.isCloudSynced
+              ? sol.evidenceCount ?? 0
+              : (localEvidencesBySolution[sol.id]?.length ?? 0);
+            const isExpanded = expandedSolutionId === sol.id;
+
             return (
               <div key={sol.id} className="p-5 space-y-3">
                 <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
@@ -344,6 +447,12 @@ export function SolutionsView({
                           <span className="text-cyan-300">Medida personalizada</span>
                         </>
                       )}
+                      {sol.isCloudSynced && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-emerald-400 font-mono text-[11px]">Nube compartida</span>
+                        </>
+                      )}
                     </div>
 
                     <h3 className="text-sm font-semibold text-slate-100">{sol.title}</h3>
@@ -357,7 +466,7 @@ export function SolutionsView({
                         {sol.hazardType}
                       </p>
                       <p className="text-slate-400">
-                        <span className="text-slate-300 font-medium">Verificación:</span>{' '}
+                        <span className="text-slate-300 font-medium">Criterio de verificación:</span>{' '}
                         {sol.monitoringVerification}
                       </p>
                       <p className="text-slate-400">
@@ -411,8 +520,44 @@ export function SolutionsView({
                         </button>
                       ))}
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedSolutionId((prev) => (prev === sol.id ? null : sol.id))
+                      }
+                      className={`px-3 py-1.5 text-xs font-medium rounded-sm border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                        isExpanded
+                          ? 'bg-slate-800 border-cyan-500/50 text-cyan-200'
+                          : 'bg-[#080C12] border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+                      }`}
+                    >
+                      <FileCheck2 className="w-3.5 h-3.5 text-cyan-400" />
+                      <span>
+                        Evidencias verificables ({evidenceCount})
+                      </span>
+                      {isExpanded ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
                   </div>
                 </div>
+
+                {isExpanded && (
+                  <SolutionEvidenceDrawer
+                    solution={sol}
+                    sectors={sectors}
+                    user={user}
+                    isCoordinator={isCoordinator}
+                    latestSentinelScene={latestSentinelScene}
+                    localEvidences={localEvidencesBySolution[sol.id] ?? []}
+                    onAddLocalEvidence={onAddLocalEvidence}
+                    onUpdateLocalEvidenceStatus={onUpdateLocalEvidenceStatus}
+                    onSignIn={onSignIn}
+                  />
+                )}
               </div>
             );
           })}

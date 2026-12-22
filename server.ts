@@ -56,6 +56,13 @@ export interface LiveSectorTelemetry {
     hourlyDust: number[];
     hourlySo2: number[];
   } | null;
+  hydrology: {
+    riverDischargeM3s: number;
+    meanDischargeM3s: number;
+    maxDischargeM3s: number;
+    anomalyRatio: number;
+    dailyDischarge: number[];
+  } | null;
 }
 
 export interface LiveEarthquakeEvent {
@@ -83,17 +90,31 @@ export interface LiveSentinelScene {
   previewProxyUrl: string | null;
 }
 
+export interface LiveNaturalHazardEvent {
+  id: string;
+  title: string;
+  category: string;
+  dateIso: string;
+  lat: number;
+  lng: number;
+  distanceToLosBroncesKm: number;
+  sourceUrl: string;
+}
+
 interface LiveMonitoringPayload {
   fetchedAt: string;
   sources: {
     weather: 'online' | 'error';
     airQuality: 'online' | 'error';
+    hydrology: 'online' | 'error';
     seismic: 'online' | 'error';
     sentinel2: 'online' | 'error';
+    eonet: 'online' | 'error';
   };
   sectors: Record<string, LiveSectorTelemetry>;
   earthquakes: LiveEarthquakeEvent[];
   sentinelScenes: LiveSentinelScene[];
+  naturalEvents: LiveNaturalHazardEvent[];
   latestClearSentinelDate: string | null;
 }
 
@@ -102,8 +123,8 @@ const SENTINEL_THUMB_HOST = 'sentinel-cogs.s3.us-west-2.amazonaws.com';
 const sentinelPreviewUrlCache = new Map<string, string>();
 
 let telemetryCache: { data: LiveMonitoringPayload; expiresAt: number; fetchedMs: number } | null = null;
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-const MIN_REFRESH_INTERVAL_MS = 20 * 1000; // 20s cooldown on forced refresh
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const MIN_REFRESH_INTERVAL_MS = 20 * 1000;
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371;
@@ -130,12 +151,11 @@ async function fetchJsonWithTimeout<T>(url: string, init?: RequestInit, timeoutM
   }
 }
 
-function takeRecent24(arr: unknown): number[] {
+function takeRecentNumeric(arr: unknown, count = 24): number[] {
   if (!Array.isArray(arr) || arr.length === 0) return [];
-  const nums = arr
+  return arr
     .map((v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0))
-    .slice(-24);
-  return nums;
+    .slice(-count);
 }
 
 async function fetchOpenMeteoWeather(): Promise<Record<string, LiveSectorTelemetry['weather']>> {
@@ -159,7 +179,7 @@ async function fetchOpenMeteoWeather(): Promise<Record<string, LiveSectorTelemet
     }
     const cur = (entry.current ?? {}) as Record<string, number | undefined>;
     const hr = (entry.hourly ?? {}) as Record<string, unknown>;
-    const hourlyFreezing = takeRecent24(hr.freezing_level_height);
+    const hourlyFreezing = takeRecentNumeric(hr.freezing_level_height, 24);
     const currentFreezing =
       hourlyFreezing.length > 0 ? hourlyFreezing[hourlyFreezing.length - 1] : 3900;
 
@@ -172,10 +192,10 @@ async function fetchOpenMeteoWeather(): Promise<Record<string, LiveSectorTelemet
       snowfallCm: Number((cur.snowfall ?? 0).toFixed(2)),
       freezingLevelM: Math.round(currentFreezing),
       snowDepthM: Number((cur.snow_depth ?? 0).toFixed(2)),
-      hourlyWindGusts: takeRecent24(hr.wind_gusts_10m).slice(-14),
-      hourlyPrecipitation: takeRecent24(hr.precipitation).slice(-14),
+      hourlyWindGusts: takeRecentNumeric(hr.wind_gusts_10m, 24).slice(-14),
+      hourlyPrecipitation: takeRecentNumeric(hr.precipitation, 24).slice(-14),
       hourlyFreezingLevel: hourlyFreezing.slice(-14),
-      hourlyTemperature: takeRecent24(hr.temperature_2m).slice(-14),
+      hourlyTemperature: takeRecentNumeric(hr.temperature_2m, 24).slice(-14),
     };
   });
 
@@ -211,10 +231,55 @@ async function fetchCopernicusAirQuality(): Promise<Record<string, LiveSectorTel
       so2: Number((cur.sulphur_dioxide ?? 0).toFixed(1)),
       no2: Number((cur.nitrogen_dioxide ?? 0).toFixed(1)),
       aod: Number((cur.aerosol_optical_depth ?? 0).toFixed(2)),
-      hourlyPm10: takeRecent24(hr.pm10).slice(-14),
-      hourlyPm25: takeRecent24(hr.pm2_5).slice(-14),
-      hourlyDust: takeRecent24(hr.dust).slice(-14),
-      hourlySo2: takeRecent24(hr.sulphur_dioxide).slice(-14),
+      hourlyPm10: takeRecentNumeric(hr.pm10, 24).slice(-14),
+      hourlyPm25: takeRecentNumeric(hr.pm2_5, 24).slice(-14),
+      hourlyDust: takeRecentNumeric(hr.dust, 24).slice(-14),
+      hourlySo2: takeRecentNumeric(hr.sulphur_dioxide, 24).slice(-14),
+    };
+  });
+
+  return out;
+}
+
+async function fetchCopernicusGlofasHydrology(): Promise<Record<string, LiveSectorTelemetry['hydrology']>> {
+  const lats = LOS_BRONCES_SECTORS.map((s) => s.lat).join(',');
+  const lngs = LOS_BRONCES_SECTORS.map((s) => s.lng).join(',');
+  const url =
+    `https://flood-api.open-meteo.com/v1/flood?latitude=${lats}&longitude=${lngs}` +
+    `&daily=river_discharge,river_discharge_mean,river_discharge_max` +
+    `&past_days=10&forecast_days=1`;
+
+  const raw = await fetchJsonWithTimeout<unknown>(url);
+  const list = Array.isArray(raw) ? raw : [raw];
+  const out: Record<string, LiveSectorTelemetry['hydrology']> = {};
+
+  LOS_BRONCES_SECTORS.forEach((sector, idx) => {
+    const entry = list[idx] as Record<string, unknown> | undefined;
+    if (!entry) {
+      out[sector.id] = null;
+      return;
+    }
+    const daily = (entry.daily ?? {}) as Record<string, unknown>;
+    const series = takeRecentNumeric(daily.river_discharge, 14);
+    const meanSeries = takeRecentNumeric(daily.river_discharge_mean, 14);
+    const maxSeries = takeRecentNumeric(daily.river_discharge_max, 14);
+
+    if (series.length === 0) {
+      out[sector.id] = null;
+      return;
+    }
+
+    const current = series[series.length - 1] ?? 0;
+    const meanVal = meanSeries[meanSeries.length - 1] ?? current;
+    const maxVal = maxSeries[maxSeries.length - 1] ?? current;
+    const ratio = meanVal > 0.05 ? current / meanVal : 1;
+
+    out[sector.id] = {
+      riverDischargeM3s: Number(current.toFixed(2)),
+      meanDischargeM3s: Number(meanVal.toFixed(2)),
+      maxDischargeM3s: Number(maxVal.toFixed(2)),
+      anomalyRatio: Number(ratio.toFixed(2)),
+      dailyDischarge: series.map((v) => Number(v.toFixed(2))),
     };
   });
 
@@ -253,6 +318,50 @@ async function fetchUsgsEarthquakes(): Promise<LiveEarthquakeEvent[]> {
       usgsUrl: safeUrl,
     };
   });
+}
+
+async function fetchNasaEonetHazards(): Promise<LiveNaturalHazardEvent[]> {
+  const url =
+    'https://eonet.gsfc.nasa.gov/api/v3/events?status=open&bbox=-72.5,-35.5,-69.0,-31.0&limit=10';
+  const raw = await fetchJsonWithTimeout<{
+    events?: Array<{
+      id?: string;
+      title?: string;
+      categories?: Array<{ title?: string }>;
+      sources?: Array<{ url?: string }>;
+      geometry?: Array<{ date?: string; coordinates?: unknown }>;
+    }>;
+  }>(url);
+
+  const events = raw.events ?? [];
+  const parsed: LiveNaturalHazardEvent[] = [];
+
+  for (const ev of events) {
+    const geom = ev.geometry?.[ev.geometry.length - 1];
+    const coords = geom?.coordinates;
+    if (!Array.isArray(coords) || coords.length < 2) continue;
+    const lng = Number(coords[0]);
+    const lat = Number(coords[1]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+
+    const rawUrl = ev.sources?.[0]?.url ?? '';
+    const safeUrl = rawUrl.startsWith('https://')
+      ? rawUrl
+      : 'https://eonet.gsfc.nasa.gov/';
+
+    parsed.push({
+      id: String(ev.id ?? `eonet-${parsed.length}`),
+      title: String(ev.title ?? 'Evento natural NASA EONET'),
+      category: String(ev.categories?.[0]?.title ?? 'Evento Natural'),
+      dateIso: String(geom?.date ?? new Date().toISOString()),
+      lat: Number(lat.toFixed(4)),
+      lng: Number(lng.toFixed(4)),
+      distanceToLosBroncesKm: haversineKm(lat, lng, -33.1465, -70.2830),
+      sourceUrl: safeUrl,
+    });
+  }
+
+  return parsed;
 }
 
 async function fetchSentinel2Passes(): Promise<LiveSentinelScene[]> {
@@ -330,17 +439,21 @@ async function fetchSentinel2Passes(): Promise<LiveSentinelScene[]> {
 async function buildLiveMonitoringSnapshot(): Promise<LiveMonitoringPayload> {
   const fetchedAt = new Date().toISOString();
 
-  const [weatherRes, aqRes, eqRes, stacRes] = await Promise.allSettled([
+  const [weatherRes, aqRes, hydroRes, eqRes, stacRes, eonetRes] = await Promise.allSettled([
     fetchOpenMeteoWeather(),
     fetchCopernicusAirQuality(),
+    fetchCopernicusGlofasHydrology(),
     fetchUsgsEarthquakes(),
     fetchSentinel2Passes(),
+    fetchNasaEonetHazards(),
   ]);
 
   const weatherMap = weatherRes.status === 'fulfilled' ? weatherRes.value : {};
   const aqMap = aqRes.status === 'fulfilled' ? aqRes.value : {};
+  const hydroMap = hydroRes.status === 'fulfilled' ? hydroRes.value : {};
   const earthquakes = eqRes.status === 'fulfilled' ? eqRes.value : [];
   const sentinelScenes = stacRes.status === 'fulfilled' ? stacRes.value : [];
+  const naturalEvents = eonetRes.status === 'fulfilled' ? eonetRes.value : [];
 
   const sectors: Record<string, LiveSectorTelemetry> = {};
   for (const s of LOS_BRONCES_SECTORS) {
@@ -349,6 +462,7 @@ async function buildLiveMonitoringSnapshot(): Promise<LiveMonitoringPayload> {
       fetchedAt,
       weather: weatherMap[s.id] ?? null,
       airQuality: aqMap[s.id] ?? null,
+      hydrology: hydroMap[s.id] ?? null,
     };
   }
 
@@ -359,12 +473,15 @@ async function buildLiveMonitoringSnapshot(): Promise<LiveMonitoringPayload> {
     sources: {
       weather: weatherRes.status === 'fulfilled' ? 'online' : 'error',
       airQuality: aqRes.status === 'fulfilled' ? 'online' : 'error',
+      hydrology: hydroRes.status === 'fulfilled' ? 'online' : 'error',
       seismic: eqRes.status === 'fulfilled' ? 'online' : 'error',
       sentinel2: stacRes.status === 'fulfilled' ? 'online' : 'error',
+      eonet: eonetRes.status === 'fulfilled' ? 'online' : 'error',
     },
     sectors,
     earthquakes,
     sentinelScenes,
+    naturalEvents,
     latestClearSentinelDate: clearScene ? clearScene.datetime.slice(0, 10) : null,
   };
 }
@@ -374,7 +491,7 @@ async function startServer() {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
 
-  // Live scientific & orbital satellite telemetry endpoint
+  // Live scientific & orbital satellite telemetry endpoint (100% real public sources)
   app.get('/api/live-monitoring', async (req, res) => {
     try {
       const forceRefresh = req.query.refresh === 'true';
@@ -413,7 +530,27 @@ async function startServer() {
       return res.status(400).json({ error: 'Identificador de escena Sentinel-2 inválido.' });
     }
 
-    const cachedUrl = sentinelPreviewUrlCache.get(sceneId);
+    let cachedUrl = sentinelPreviewUrlCache.get(sceneId);
+    if (!cachedUrl) {
+      try {
+        const item = await fetchJsonWithTimeout<{ assets?: { thumbnail?: { href?: string } } }>(
+          `https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/${encodeURIComponent(
+            sceneId
+          )}`
+        );
+        const href = item.assets?.thumbnail?.href;
+        if (typeof href === 'string') {
+          const check = new URL(href);
+          if (check.protocol === 'https:' && check.hostname === SENTINEL_THUMB_HOST) {
+            cachedUrl = check.toString();
+            sentinelPreviewUrlCache.set(sceneId, cachedUrl);
+          }
+        }
+      } catch {
+        cachedUrl = undefined;
+      }
+    }
+
     if (!cachedUrl) {
       return res.status(404).json({ error: 'Escena no encontrada en catálogo activo.' });
     }

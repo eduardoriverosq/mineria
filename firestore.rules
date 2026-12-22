@@ -1,0 +1,318 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Global Primitives ===
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'visionbionica@gmail.com' ||
+        (exists(/databases/$(database)/documents/teamMembers/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/teamMembers/$(request.auth.uid)).data.role == 'coordinador')
+      );
+    }
+
+    function isValidTeamMember(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'organization', 'role', 'visibility', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'organization', 'role', 'visibility', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+        data.organization is string && data.organization.size() <= 100 &&
+        data.role in ['observador', 'coordinador'] &&
+        data.visibility == 'team' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPreventiveSolution(data) {
+      return data.keys().hasAll([
+          'code', 'title', 'sectorIds', 'hazardType', 'category', 'engineeringAction',
+          'monitoringVerification', 'expectedRiskReductionPct', 'implementationHorizon',
+          'status', 'isCustom', 'evidenceCount', 'visibility', 'authorId', 'authorName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'code', 'title', 'sectorIds', 'hazardType', 'category', 'engineeringAction',
+          'monitoringVerification', 'expectedRiskReductionPct', 'implementationHorizon',
+          'status', 'isCustom', 'evidenceCount', 'visibility', 'authorId', 'authorName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.code is string && data.code.size() >= 3 && data.code.size() <= 24 && data.code.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
+        data.sectorIds is list && data.sectorIds.size() >= 1 && data.sectorIds.size() <= 6 && data.sectorIds[0] is string &&
+        data.hazardType is string && data.hazardType.size() >= 2 && data.hazardType.size() <= 160 &&
+        data.category in [
+          'Geotecnia y Estabilidad',
+          'Hidroquímica y DAR',
+          'Control de Polvo y Glaciares',
+          'Monitoreo Satelital',
+          'Contención Hídrica'
+        ] &&
+        data.engineeringAction is string && data.engineeringAction.size() >= 5 && data.engineeringAction.size() <= 1200 &&
+        data.monitoringVerification is string && data.monitoringVerification.size() >= 3 && data.monitoringVerification.size() <= 600 &&
+        data.expectedRiskReductionPct is number && data.expectedRiskReductionPct >= 1 && data.expectedRiskReductionPct <= 60 &&
+        data.implementationHorizon is string && data.implementationHorizon.size() >= 2 && data.implementationHorizon.size() <= 120 &&
+        data.status in ['recomendada', 'en_ejecucion', 'implementada'] &&
+        data.isCustom is bool &&
+        data.evidenceCount is number && data.evidenceCount >= 0 && data.evidenceCount <= 500 &&
+        data.visibility == 'team' &&
+        isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEvidence(data, solutionId) {
+      return data.keys().hasAll([
+          'solutionId', 'sectorId', 'evidenceType', 'title', 'summary', 'referenceCode',
+          'sourceUrl', 'observedDate', 'responsibleName', 'responsibleOrg',
+          'verificationStatus', 'lat', 'lng', 'visibility', 'authorId', 'authorName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'solutionId', 'sectorId', 'evidenceType', 'title', 'summary', 'referenceCode',
+          'sourceUrl', 'observedDate', 'responsibleName', 'responsibleOrg',
+          'verificationStatus', 'lat', 'lng', 'visibility', 'authorId', 'authorName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.solutionId) && data.solutionId == solutionId &&
+        isValidId(data.sectorId) && data.sectorId.size() <= 64 &&
+        data.evidenceType in [
+          'informe_sma',
+          'reporte_sernageomin',
+          'reporte_dga',
+          'inspeccion_terreno',
+          'verificacion_satelital'
+        ] &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
+        data.summary is string && data.summary.size() >= 5 && data.summary.size() <= 1200 &&
+        data.referenceCode is string && data.referenceCode.size() <= 120 &&
+        data.sourceUrl is string && data.sourceUrl.size() <= 500 && data.sourceUrl.matches('^(|https://.*)$') &&
+        data.observedDate is string && data.observedDate.size() <= 32 && data.observedDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.responsibleName is string && data.responsibleName.size() >= 2 && data.responsibleName.size() <= 100 &&
+        data.responsibleOrg is string && data.responsibleOrg.size() <= 100 &&
+        data.verificationStatus in ['pendiente', 'verificada', 'observada'] &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        data.visibility == 'team' &&
+        isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSharedAlert(data) {
+      return data.keys().hasAll([
+          'sectorId', 'sectorName', 'severity', 'category', 'title', 'detail',
+          'metricSummary', 'regulatoryRef', 'detectedAtLabel', 'status', 'lat', 'lng',
+          'recommendedSolutionIds', 'operatorNotes', 'isManual', 'visibility',
+          'authorId', 'authorName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'sectorId', 'sectorName', 'severity', 'category', 'title', 'detail',
+          'metricSummary', 'regulatoryRef', 'detectedAtLabel', 'status', 'lat', 'lng',
+          'recommendedSolutionIds', 'operatorNotes', 'isManual', 'visibility',
+          'authorId', 'authorName', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.sectorId) && data.sectorId.size() <= 64 &&
+        data.sectorName is string && data.sectorName.size() >= 2 && data.sectorName.size() <= 140 &&
+        data.severity in ['critica', 'preventiva', 'observacion'] &&
+        data.category is string && data.category.size() >= 2 && data.category.size() <= 100 &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
+        data.detail is string && data.detail.size() >= 5 && data.detail.size() <= 1200 &&
+        data.metricSummary is string && data.metricSummary.size() <= 240 &&
+        data.regulatoryRef is string && data.regulatoryRef.size() <= 120 &&
+        data.detectedAtLabel is string && data.detectedAtLabel.size() <= 64 &&
+        data.status in ['activa', 'reconocida', 'resuelta'] &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        data.recommendedSolutionIds is list && data.recommendedSolutionIds.size() <= 6 &&
+        (data.recommendedSolutionIds.size() == 0 || data.recommendedSolutionIds[0] is string) &&
+        data.operatorNotes is string && data.operatorNotes.size() <= 600 &&
+        data.isManual is bool &&
+        data.visibility == 'team' &&
+        isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // === 1. Team Members (Non-PII Directory) ===
+    match /teamMembers/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || existing().visibility == 'team');
+      allow list: if isSignedIn() && resource.data.visibility == 'team';
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidTeamMember(incoming(), userId) &&
+        incoming().role == 'observador' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidTeamMember(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'organization', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // === 2. Shared Preventive Solutions ===
+    match /preventiveSolutions/{solutionId} {
+      allow get: if isSignedIn() && isValidId(solutionId) && existing().visibility == 'team';
+      allow list: if isSignedIn() && resource.data.visibility == 'team';
+
+      allow create: if isSignedIn() &&
+        isValidId(solutionId) &&
+        isValidPreventiveSolution(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().evidenceCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(solutionId) &&
+        isValidPreventiveSolution(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          // Action 1: Update status of a preventive measure
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          // Action 2: Increment evidenceCount when adding an evidence record
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['evidenceCount', 'updatedAt']) &&
+            incoming().evidenceCount == existing().evidenceCount + 1
+          ) ||
+          // Action 3: Author edits engineering details
+          (
+            existing().authorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'hazardType', 'engineeringAction', 'monitoringVerification',
+              'expectedRiskReductionPct', 'implementationHorizon', 'status', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(solutionId);
+
+      // === 2a. Verifiable Evidences Subcollection (Master Gate) ===
+      match /evidences/{evidenceId} {
+        allow get: if isSignedIn() &&
+          isValidId(solutionId) &&
+          isValidId(evidenceId) &&
+          existing().visibility == 'team' &&
+          exists(/databases/$(database)/documents/preventiveSolutions/$(solutionId));
+
+        allow list: if isSignedIn() &&
+          isValidId(solutionId) &&
+          resource.data.visibility == 'team' &&
+          resource.data.solutionId == solutionId &&
+          exists(/databases/$(database)/documents/preventiveSolutions/$(solutionId));
+
+        allow create: if isSignedIn() &&
+          isValidId(solutionId) &&
+          isValidId(evidenceId) &&
+          isValidEvidence(incoming(), solutionId) &&
+          incoming().authorId == request.auth.uid &&
+          incoming().verificationStatus == 'pendiente' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/preventiveSolutions/$(solutionId)) &&
+          getAfter(/databases/$(database)/documents/preventiveSolutions/$(solutionId)).data.updatedAt == request.time;
+
+        allow update: if isSignedIn() &&
+          isValidId(solutionId) &&
+          isValidId(evidenceId) &&
+          isValidEvidence(incoming(), solutionId) &&
+          incoming().authorId == existing().authorId &&
+          incoming().solutionId == existing().solutionId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/preventiveSolutions/$(solutionId)) && (
+            isAdmin() ||
+            (
+              existing().verificationStatus != 'verificada' && (
+                // Action 1: Verification review status transition
+                incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'updatedAt']) ||
+                // Action 2: Author corrects pending/observed evidence details
+                (
+                  existing().authorId == request.auth.uid &&
+                  incoming().verificationStatus == existing().verificationStatus &&
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'title', 'summary', 'referenceCode', 'sourceUrl',
+                    'observedDate', 'responsibleName', 'responsibleOrg', 'updatedAt'
+                  ])
+                )
+              )
+            )
+          );
+
+        allow delete: if isAdmin() && isValidId(solutionId) && isValidId(evidenceId);
+      }
+    }
+
+    // === 3. Shared Early Warning Alerts ===
+    match /sharedAlerts/{alertId} {
+      allow get: if isSignedIn() && isValidId(alertId) && existing().visibility == 'team';
+      allow list: if isSignedIn() && resource.data.visibility == 'team';
+
+      allow create: if isSignedIn() &&
+        isValidId(alertId) &&
+        isValidSharedAlert(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(alertId) &&
+        isValidSharedAlert(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().status != 'resuelta' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'operatorNotes', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(alertId);
+    }
+  }
+}
