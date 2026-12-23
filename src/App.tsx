@@ -384,7 +384,7 @@ export default function App() {
     const w = donoso.weather;
     const pm10 = tortolas?.airQuality?.pm10;
     const caudal = cuenca?.hydrology?.riverDischargeM3s;
-    return `Los Bronces: ${w.temperatureC}°C · Viento ${w.windGustsKmh} km/h ${windCompassEs(
+    return `Los Bronces: ${w.temperatureC}°C · Viento ${w.windSpeedKmh} km/h ${windCompassEs(
       w.windDirectionDeg
     )} · Iso 0°C: ${w.freezingLevelM.toLocaleString('es-CL')} m${
       pm10 !== undefined ? ` · Las Tórtolas MP10: ${pm10} µg/m³` : ''

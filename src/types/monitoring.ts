@@ -66,6 +66,7 @@ export interface LiveSectorTelemetry {
     snowfallCm: number;
     freezingLevelM: number;
     snowDepthM: number;
+    hourlyWindSpeed?: number[];
     hourlyWindGusts: number[];
     hourlyPrecipitation: number[];
     hourlyFreezingLevel: number[];

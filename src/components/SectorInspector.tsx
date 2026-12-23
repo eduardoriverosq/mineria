@@ -176,10 +176,10 @@ export function SectorInspector({
               </span>
             </div>
             <div>
-              <span className="text-slate-500 block">Viento Real</span>
+              <span className="text-slate-500 block">Viento Real (10m)</span>
               <span className="text-slate-100">
                 {sector.liveWeather
-                  ? `${sector.liveWeather.windGustsKmh} km/h ${windCompassEs(
+                  ? `${sector.liveWeather.windSpeedKmh} km/h ${windCompassEs(
                       sector.liveWeather.windDirectionDeg
                     )}`
                   : '—'}

@@ -287,7 +287,7 @@ export function OrbitalFeedsPanel({
                 <tr className="border-b border-slate-800 text-[11px] font-mono text-slate-400">
                   <th className="py-2.5 px-4 font-medium">Sector</th>
                   <th className="py-2.5 px-3 font-medium text-right">Temp (°C)</th>
-                  <th className="py-2.5 px-3 font-medium text-right">Viento / Ráfaga</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Viento / Racha orog.</th>
                   <th className="py-2.5 px-3 font-medium text-right">Isoterma 0°C</th>
                   <th className="py-2.5 px-3 font-medium text-right">MP10 (µg/m³)</th>
                   <th className="py-2.5 px-3 font-medium text-right">Polvo (µg/m³)</th>

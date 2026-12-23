@@ -39,6 +39,7 @@ export interface LiveSectorTelemetry {
     snowfallCm: number;
     freezingLevelM: number;
     snowDepthM: number;
+    hourlyWindSpeed?: number[];
     hourlyWindGusts: number[];
     hourlyPrecipitation: number[];
     hourlyFreezingLevel: number[];
@@ -164,7 +165,7 @@ async function fetchOpenMeteoWeather(): Promise<Record<string, LiveSectorTelemet
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lngs}` +
     `&current=temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,snowfall,snow_depth` +
-    `&hourly=temperature_2m,wind_gusts_10m,precipitation,freezing_level_height` +
+    `&hourly=temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation,freezing_level_height` +
     `&past_days=1&forecast_days=1&timezone=America%2FSantiago`;
 
   const raw = await fetchJsonWithTimeout<unknown>(url);
@@ -192,6 +193,7 @@ async function fetchOpenMeteoWeather(): Promise<Record<string, LiveSectorTelemet
       snowfallCm: Number((cur.snowfall ?? 0).toFixed(2)),
       freezingLevelM: Math.round(currentFreezing),
       snowDepthM: Number((cur.snow_depth ?? 0).toFixed(2)),
+      hourlyWindSpeed: takeRecentNumeric(hr.wind_speed_10m, 24).slice(-14),
       hourlyWindGusts: takeRecentNumeric(hr.wind_gusts_10m, 24).slice(-14),
       hourlyPrecipitation: takeRecentNumeric(hr.precipitation, 24).slice(-14),
       hourlyFreezingLevel: hourlyFreezing.slice(-14),

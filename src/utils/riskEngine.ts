@@ -120,19 +120,19 @@ function buildRealSensorsForSector(
 
   if (wx) {
     realSensors.push({
-      id: `live-${sector.id}-gusts`,
+      id: `live-${sector.id}-wind`,
       code: 'MET-VNT',
-      label: 'Ráfagas de Viento (Dispersión Eólica)',
+      label: 'Viento Sostenido 10m (Dispersión Eólica)',
       unit: 'km/h',
-      value: wx.windGustsKmh ?? 0,
-      baseline: wx.windGustsKmh ?? 0,
-      warningThreshold: 40,
-      criticalThreshold: 60,
+      value: wx.windSpeedKmh ?? 0,
+      baseline: wx.windSpeedKmh ?? 0,
+      warningThreshold: 35,
+      criticalThreshold: 55,
       comparison: 'above',
       decimals: 1,
       source: 'Open-Meteo Cordillera (En vivo)',
       dataOrigin: 'real_live',
-      history: safeHistory(wx.hourlyWindGusts, wx.windGustsKmh ?? 0),
+      history: safeHistory(wx.hourlyWindSpeed, wx.windSpeedKmh ?? 0),
     });
 
     if (sector.elevationM >= 2500 || sector.category === 'cuenca') {
