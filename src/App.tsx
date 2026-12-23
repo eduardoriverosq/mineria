@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { Cloud, LogIn, LogOut, RefreshCw } from 'lucide-react';
+import { Cloud, Info, LogIn, LogOut, RefreshCw } from 'lucide-react';
+import { AboutPlatformModal } from './components/AboutPlatformModal';
 import { AlertsView } from './components/AlertsView';
 import { BasinOverviewView } from './components/BasinOverviewView';
 import { ManualAlertModal } from './components/ManualAlertModal';
@@ -131,6 +132,7 @@ export default function App() {
   >({});
 
   const [alertModalOpen, setAlertModalOpen] = useState(false);
+  const [aboutModalOpen, setAboutModalOpen] = useState(false);
   const [pickCoordinateMode, setPickCoordinateMode] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<LatLngPoint | null>(null);
   const [quotaExceeded, setQuotaExceeded] = useState(false);
@@ -839,8 +841,8 @@ export default function App() {
         )}
       </main>
 
-      <footer className="shrink-0 border-t border-slate-800/90 bg-[#0B111B] px-4 py-1.5 text-[11px] text-slate-400 text-center leading-relaxed z-20">
-        <span>
+      <footer className="shrink-0 border-t border-slate-800/90 bg-[#0B111B] px-4 py-1.5 text-[11px] text-slate-400 leading-relaxed z-20 flex flex-wrap items-center justify-center sm:justify-between gap-x-4 gap-y-1">
+        <span className="text-center sm:text-left">
           Desarrollado por el Laboratorio de IA y Prevención — Yo Aprendo (
           <a
             href="https://www.aprendo.website"
@@ -850,23 +852,40 @@ export default function App() {
           >
             aprendo.website
           </a>
-          ) | Dirección: Eduardo Riveros Quiroz (
+          ) |{' '}
           <a
             href="mailto:riveros@aprendo.website"
+            target="_blank"
+            rel="noopener noreferrer"
             className="text-cyan-400/90 hover:text-cyan-300 underline-offset-2 hover:underline transition-colors"
           >
             riveros@aprendo.website
-          </a>
-          ) y María Elena Rúa Beltrán (
+          </a>{' '}
+          ·{' '}
           <a
             href="mailto:rua@aprendo.website"
+            target="_blank"
+            rel="noopener noreferrer"
             className="text-cyan-400/90 hover:text-cyan-300 underline-offset-2 hover:underline transition-colors"
           >
             rua@aprendo.website
           </a>
-          )
         </span>
+
+        <button
+          type="button"
+          onClick={() => setAboutModalOpen(true)}
+          className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-300 hover:text-cyan-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Info className="w-3.5 h-3.5 text-cyan-400" />
+          Acerca de la Plataforma
+        </button>
       </footer>
+
+      <AboutPlatformModal
+        isOpen={aboutModalOpen}
+        onClose={() => setAboutModalOpen(false)}
+      />
 
       <ManualAlertModal
         isOpen={alertModalOpen}
