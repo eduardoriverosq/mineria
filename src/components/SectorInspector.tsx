@@ -28,6 +28,7 @@ interface SectorInspectorProps {
   allSectors: MonitoredSector[];
   onSelectSector: (sectorId: string) => void;
   solutions: PreventiveSolution[];
+  canEdit?: boolean;
   onUpdateSolutionStatus: (solutionId: string, nextStatus: SolutionStatus) => void;
   onOpen3DForSector: (sectorId: string) => void;
   onOpenSolutionsTab: () => void;
@@ -60,6 +61,7 @@ export function SectorInspector({
   allSectors,
   onSelectSector,
   solutions,
+  canEdit = false,
   onUpdateSolutionStatus,
   onOpen3DForSector,
   onOpenSolutionsTab,
@@ -372,17 +374,21 @@ export function SectorInspector({
                         ? 'En ejecución'
                         : 'Recomendada'}
                     </span>
-                    <span className="text-[11px] font-mono tabular-nums text-slate-500 whitespace-nowrap">
-                      · {sol.evidenceCount ?? 0} evid.
-                    </span>
+                    {(canEdit || (sol.evidenceCount ?? 0) > 0) && (
+                      <span className="text-[11px] font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                        · {sol.evidenceCount ?? 0} evid.
+                      </span>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onUpdateSolutionStatus(sol.id, nextStatus)}
-                    className="px-2.5 py-1 text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-sm transition-colors whitespace-nowrap shrink-0"
-                  >
-                    {actionLabel}
-                  </button>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => onUpdateSolutionStatus(sol.id, nextStatus)}
+                      className="px-2.5 py-1 text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-sm transition-colors whitespace-nowrap shrink-0"
+                    >
+                      {actionLabel}
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -394,7 +400,9 @@ export function SectorInspector({
           onClick={onOpenSolutionsTab}
           className="w-full py-2 text-xs font-medium text-cyan-300 hover:text-cyan-200 border border-slate-800 hover:border-slate-700 rounded-md inline-flex items-center justify-center gap-1.5 transition-colors"
         >
-          Gestionar plan completo o agregar solución preventiva
+          {canEdit
+            ? 'Gestionar plan completo o agregar solución preventiva'
+            : 'Ver catálogo completo de soluciones preventivas'}
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>

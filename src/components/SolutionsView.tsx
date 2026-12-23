@@ -25,6 +25,7 @@ interface SolutionsViewProps {
   solutions: PreventiveSolution[];
   sectors: MonitoredSector[];
   user: User | null;
+  canEdit?: boolean;
   isCoordinator: boolean;
   cloudCatalogEmpty: boolean;
   seedingCloud: boolean;
@@ -54,6 +55,7 @@ export function SolutionsView({
   solutions,
   sectors,
   user,
+  canEdit = false,
   isCoordinator,
   cloudCatalogEmpty,
   seedingCloud,
@@ -148,42 +150,26 @@ export function SolutionsView({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-800 pb-5">
           <div>
             <h1 className="text-xl font-semibold text-slate-100">
-              Plan de Soluciones Preventivas y Evidencias Verificables
+              Soluciones Preventivas de Ingeniería Ambiental
             </h1>
             <p className="text-sm text-slate-400 mt-1">
-              Seguimiento compartido de medidas de ingeniería geotécnica, control de DAR y resguardo glaciar con respaldo documental SMA, SERNAGEOMIN, DGA, inspecciones en terreno y escenas Sentinel-2.
+              Catálogo técnico abierto de medidas preventivas en geotecnia, control de drenaje ácido de roca (DAR) y resguardo glaciar para el distrito Los Bronces, con criterios de verificación pública SMA, SERNAGEOMIN, DGA y Sentinel-2.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowAddForm((prev) => !prev)}
-            className="px-4 py-2 text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-          >
-            {showAddForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-            {showAddForm ? 'Cerrar Formulario' : 'Agregar Solución Preventiva'}
-          </button>
-        </div>
-
-        {/* Cloud Team Sync / Initialization Notice */}
-        {!user ? (
-          <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <p className="text-xs font-semibold text-slate-100">
-                Sincronización compartida en la nube desactivada (modo local)
-              </p>
-              <p className="text-xs text-slate-400">
-                Inicia sesión con tu cuenta de Google para compartir estados de medidas, alertas y evidencias verificables en tiempo real con todo tu equipo ambiental.
-              </p>
-            </div>
+          {canEdit && (
             <button
               type="button"
-              onClick={onSignIn}
-              className="px-3.5 py-2 text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white rounded-md transition-colors whitespace-nowrap shrink-0"
+              onClick={() => setShowAddForm((prev) => !prev)}
+              className="px-4 py-2 text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
-              Iniciar sesión con Google
+              {showAddForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+              {showAddForm ? 'Cerrar Formulario' : 'Agregar Solución Preventiva'}
             </button>
-          </div>
-        ) : cloudCatalogEmpty ? (
+          )}
+        </div>
+
+        {/* Cloud Initialization Notice (only when editing is enabled) */}
+        {canEdit && cloudCatalogEmpty ? (
           <div className="p-4 rounded-md bg-[#0B111B] border border-cyan-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5">
               <p className="text-xs font-semibold text-slate-100">
@@ -206,7 +192,7 @@ export function SolutionsView({
         ) : null}
 
         {/* Inline Add Preventive Solution Form */}
-        {showAddForm && (
+        {canEdit && showAddForm && (
           <form
             onSubmit={handleSubmit}
             className="p-5 rounded-md bg-[#0B111B] border border-cyan-500/40 space-y-4"
@@ -384,9 +370,11 @@ export function SolutionsView({
             </p>
           </div>
           <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
-            <p className="text-xs text-slate-400">Evidencias Verificables</p>
+            <p className="text-xs text-slate-400">
+              {canEdit || stats.evidencias > 0 ? 'Evidencias Verificables' : 'Sectores Monitoreados'}
+            </p>
             <p className="text-2xl font-mono font-semibold tabular-nums text-slate-100 mt-1">
-              {stats.evidencias}
+              {canEdit || stats.evidencias > 0 ? stats.evidencias : sectors.length}
             </p>
           </div>
         </div>
@@ -486,72 +474,96 @@ export function SolutionsView({
                       </p>
                     </div>
 
-                    <div
-                      className="inline-flex items-center p-1 bg-[#080C12] border border-slate-800 rounded-md"
-                      role="group"
-                      aria-label={`Estado de ${sol.title}`}
-                    >
-                      {(
-                        [
-                          ['recomendada', 'Recomendada'],
-                          ['en_ejecucion', 'En Ejecución'],
-                          ['implementada', 'Implementada'],
-                        ] as [SolutionStatus, string][]
-                      ).map(([st, label]) => (
-                        <button
-                          key={st}
-                          type="button"
-                          onClick={() => onUpdateStatus(sol.id, st)}
-                          className={`px-2.5 py-1 text-[11px] font-medium rounded-sm transition-colors inline-flex items-center gap-1 whitespace-nowrap ${
-                            sol.status === st
-                              ? st === 'implementada'
-                                ? 'bg-emerald-500/20 text-emerald-300'
-                                : st === 'en_ejecucion'
-                                ? 'bg-cyan-500/20 text-cyan-200'
-                                : 'bg-amber-500/20 text-amber-200'
-                              : 'text-slate-400 hover:text-slate-200'
-                          }`}
-                        >
-                          {st === 'implementada' && sol.status === st && (
-                            <CheckCircle2 className="w-3 h-3" />
-                          )}
-                          {st === 'en_ejecucion' && sol.status === st && (
-                            <ShieldCheck className="w-3 h-3" />
-                          )}
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedSolutionId((prev) => (prev === sol.id ? null : sol.id))
-                      }
-                      className={`px-3 py-1.5 text-xs font-medium rounded-sm border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                        isExpanded
-                          ? 'bg-slate-800 border-cyan-500/50 text-cyan-200'
-                          : 'bg-[#080C12] border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
-                      }`}
-                    >
-                      <FileCheck2 className="w-3.5 h-3.5 text-cyan-400" />
-                      <span>
-                        Evidencias verificables ({evidenceCount})
+                    {canEdit ? (
+                      <div
+                        className="inline-flex items-center p-1 bg-[#080C12] border border-slate-800 rounded-md"
+                        role="group"
+                        aria-label={`Estado de ${sol.title}`}
+                      >
+                        {(
+                          [
+                            ['recomendada', 'Recomendada'],
+                            ['en_ejecucion', 'En Ejecución'],
+                            ['implementada', 'Implementada'],
+                          ] as [SolutionStatus, string][]
+                        ).map(([st, label]) => (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => onUpdateStatus(sol.id, st)}
+                            className={`px-2.5 py-1 text-[11px] font-medium rounded-sm transition-colors inline-flex items-center gap-1 whitespace-nowrap ${
+                              sol.status === st
+                                ? st === 'implementada'
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : st === 'en_ejecucion'
+                                  ? 'bg-cyan-500/20 text-cyan-200'
+                                  : 'bg-amber-500/20 text-amber-200'
+                                : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            {st === 'implementada' && sol.status === st && (
+                              <CheckCircle2 className="w-3 h-3" />
+                            )}
+                            {st === 'en_ejecucion' && sol.status === st && (
+                              <ShieldCheck className="w-3 h-3" />
+                            )}
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <span
+                        className={`px-2.5 py-1 text-[11px] font-mono rounded-sm border inline-flex items-center gap-1.5 whitespace-nowrap ${
+                          sol.status === 'implementada'
+                            ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                            : sol.status === 'en_ejecucion'
+                            ? 'bg-cyan-500/15 border-cyan-500/35 text-cyan-200'
+                            : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                        }`}
+                      >
+                        {sol.status === 'implementada' && <CheckCircle2 className="w-3 h-3" />}
+                        {sol.status === 'en_ejecucion' && <ShieldCheck className="w-3 h-3" />}
+                        Estado:{' '}
+                        {sol.status === 'implementada'
+                          ? 'Implementada'
+                          : sol.status === 'en_ejecucion'
+                          ? 'En Ejecución'
+                          : 'Recomendada'}
                       </span>
-                      {isExpanded ? (
-                        <ChevronUp className="w-3.5 h-3.5" />
-                      ) : (
-                        <ChevronDown className="w-3.5 h-3.5" />
-                      )}
-                    </button>
+                    )}
+
+                    {(canEdit || evidenceCount > 0) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedSolutionId((prev) => (prev === sol.id ? null : sol.id))
+                        }
+                        className={`px-3 py-1.5 text-xs font-medium rounded-sm border inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                          isExpanded
+                            ? 'bg-slate-800 border-cyan-500/50 text-cyan-200'
+                            : 'bg-[#080C12] border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+                        }`}
+                      >
+                        <FileCheck2 className="w-3.5 h-3.5 text-cyan-400" />
+                        <span>
+                          Respaldos documentales ({evidenceCount})
+                        </span>
+                        {isExpanded ? (
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                {isExpanded && (
+                {isExpanded && (canEdit || evidenceCount > 0) && (
                   <SolutionEvidenceDrawer
                     solution={sol}
                     sectors={sectors}
                     user={user}
+                    canEdit={canEdit}
                     isCoordinator={isCoordinator}
                     latestSentinelScene={latestSentinelScene}
                     localEvidences={localEvidencesBySolution[sol.id] ?? []}

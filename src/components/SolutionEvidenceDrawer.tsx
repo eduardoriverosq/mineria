@@ -27,6 +27,7 @@ interface SolutionEvidenceDrawerProps {
   solution: PreventiveSolution;
   sectors: MonitoredSector[];
   user: User | null;
+  canEdit?: boolean;
   isCoordinator: boolean;
   latestSentinelScene: LiveSentinelScene | null;
   localEvidences: SolutionEvidence[];
@@ -63,6 +64,7 @@ export function SolutionEvidenceDrawer({
   solution,
   sectors,
   user,
+  canEdit = false,
   isCoordinator,
   latestSentinelScene,
   localEvidences,
@@ -237,48 +239,43 @@ export function SolutionEvidenceDrawer({
             Registro de Evidencias Verificables ({displayedEvidences.length})
           </h4>
           <span className="text-[11px] font-mono text-slate-500">
-            {isCloudMode ? 'Sincronizado en equipo' : 'Vista local'}
+            {isCloudMode
+              ? 'Sincronizado en equipo'
+              : canEdit
+              ? 'Vista local'
+              : 'Consulta pública'}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {latestSentinelScene && (
+        {canEdit && (
+          <div className="flex flex-wrap items-center gap-2">
+            {latestSentinelScene && (
+              <button
+                type="button"
+                onClick={handlePrefillSentinel}
+                className="px-2.5 py-1.5 text-[11px] font-medium bg-[#080C12] hover:bg-slate-800 border border-slate-700 text-cyan-300 rounded-sm inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Satellite className="w-3.5 h-3.5" />
+                Vincular escena Sentinel-2
+              </button>
+            )}
             <button
               type="button"
-              onClick={handlePrefillSentinel}
-              className="px-2.5 py-1.5 text-[11px] font-medium bg-[#080C12] hover:bg-slate-800 border border-slate-700 text-cyan-300 rounded-sm inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              onClick={() => setShowForm((prev) => !prev)}
+              className="px-2.5 py-1.5 text-[11px] font-medium bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-200 rounded-sm inline-flex items-center gap-1 transition-colors whitespace-nowrap"
             >
-              <Satellite className="w-3.5 h-3.5" />
-              Vincular escena Sentinel-2
+              {showForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+              {showForm ? 'Cancelar registro' : 'Registrar evidencia'}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setShowForm((prev) => !prev)}
-            className="px-2.5 py-1.5 text-[11px] font-medium bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-200 rounded-sm inline-flex items-center gap-1 transition-colors whitespace-nowrap"
-          >
-            {showForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-            {showForm ? 'Cancelar registro' : 'Registrar evidencia'}
-          </button>
-        </div>
+          </div>
+        )}
       </div>
 
-      {!isCloudMode && (
-        <div className="p-3 rounded-sm bg-[#080C12] border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+      {canEdit && !isCloudMode && (
+        <div className="px-3 py-2 rounded-sm bg-[#080C12] border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
           <p className="text-slate-400">
-            {!user
-              ? 'Estás en modo local. Inicia sesión con Google para guardar evidencias verificables en la nube compartida del equipo.'
-              : 'Inicializa el catálogo base en la nube para vincular evidencias compartidas a esta solución.'}
+            Inicializa el catálogo base en la nube para vincular evidencias compartidas a esta solución.
           </p>
-          {!user && (
-            <button
-              type="button"
-              onClick={onSignIn}
-              className="px-3 py-1 text-[11px] font-medium bg-cyan-600 hover:bg-cyan-500 text-white rounded-sm transition-colors whitespace-nowrap"
-            >
-              Iniciar sesión con Google
-            </button>
-          )}
         </div>
       )}
 
@@ -289,7 +286,7 @@ export function SolutionEvidenceDrawer({
       )}
 
       {/* Inline Evidence Creation Form */}
-      {showForm && (
+      {canEdit && showForm && (
         <form
           onSubmit={handleSubmit}
           className="p-4 rounded-md bg-[#080C12] border border-cyan-500/35 space-y-3"
@@ -453,14 +450,17 @@ export function SolutionEvidenceDrawer({
         <p className="text-xs text-slate-400 py-2">Cargando evidencias del equipo…</p>
       ) : displayedEvidences.length === 0 ? (
         <p className="text-xs text-slate-500 py-1">
-          Aún no hay evidencias registradas para esta solución. Registra un informe SMA, reporte SERNAGEOMIN/DGA, acta de terreno o verificación Sentinel-2 para respaldar su estado.
+          {canEdit
+            ? 'Aún no hay evidencias registradas para esta solución. Registra un informe SMA, reporte SERNAGEOMIN/DGA, acta de terreno o verificación Sentinel-2 para respaldar su estado.'
+            : 'Aún no hay evidencias documentales publicadas para esta medida preventiva.'}
         </p>
       ) : (
         <div className="divide-y divide-slate-800/80 border border-slate-800 rounded-sm bg-[#080C12]">
           {displayedEvidences.map((ev) => {
             const sectorName =
               sectors.find((s) => s.id === ev.sectorId)?.shortName ?? ev.sectorId;
-            const canModerate = ev.verificationStatus !== 'verificada' || isCoordinator;
+            const canModerate =
+              canEdit && (ev.verificationStatus !== 'verificada' || isCoordinator);
 
             return (
               <div key={ev.id} className="p-3.5 space-y-2">

@@ -428,7 +428,7 @@ export function OrbitalFeedsPanel({
         {/* Scientific Transparency Note */}
         <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800 text-xs text-slate-400 leading-relaxed">
           <span className="text-emerald-300 font-medium">Modo Estricto 100% Datos Reales:</span>{' '}
-          Todas las métricas y anomalías mostradas provienen exclusivamente de fuentes públicas abiertas consultadas en tiempo real (ESA Sentinel-2 L2A, Copernicus CAMS, Copernicus GloFAS, Open-Meteo Cordillera, Red Sísmica USGS y NASA EONET/GIBS) más los hallazgos y evidencias verificables que registre tu equipo. Los instrumentos privados internos de faena sin API pública han sido excluidos para evitar cualquier dato simulado.
+          Todas las métricas y anomalías mostradas provienen exclusivamente de fuentes públicas abiertas consultadas en tiempo real (ESA Sentinel-2 L2A, Copernicus CAMS, Copernicus GloFAS, Open-Meteo Cordillera, Red Sísmica USGS y NASA EONET/GIBS), dispuestas para consulta abierta de la ciudadanía y la comunidad académica. Los instrumentos privados internos de faena sin API pública han sido excluidos para evitar cualquier dato simulado.
         </div>
       </div>
     </div>

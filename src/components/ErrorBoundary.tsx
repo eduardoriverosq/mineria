@@ -51,7 +51,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                   Interrupción temporal en GeoVigía Los Bronces
                 </h1>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Se detectó un problema al sincronizar los datos del equipo o renderizar la vista actual.
+                  Se detectó un problema temporal al consultar los datos satelitales o renderizar la vista actual.
                 </p>
               </div>
             </div>

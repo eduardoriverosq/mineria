@@ -8,6 +8,7 @@ import {
 } from '@vis.gl/react-google-maps';
 import {
   Compass,
+  Eye,
   ExternalLink,
   Globe,
   Layers,
@@ -16,15 +17,20 @@ import {
   Mountain,
   Satellite,
   ShieldAlert,
+  SlidersHorizontal,
+  X,
 } from 'lucide-react';
+import { ClusteredEventMarkers } from './ClusteredEventMarkers';
 import {
   DISTRICT_OVERVIEW_CENTER,
   DISTRICT_OVERVIEW_ZOOM,
   GEOSPATIAL_CORRIDORS,
 } from '../data/losBroncesData';
 import type {
+  EarlyWarningAlert,
   LatLngPoint,
   LiveEarthquakeEvent,
+  LiveNaturalHazardEvent,
   MapLayerVisibility,
   MapViewMode,
   MonitoredSector,
@@ -40,9 +46,13 @@ import {
 const MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
 const ATTRIBUTION_IDS = ['gmp_mcp_codeassist_v1_aistudio'];
 
+type OrbitalProductId = 'viirs' | 'modis';
+
 interface SatelliteViewportProps {
   sectors: MonitoredSector[];
   earthquakes: LiveEarthquakeEvent[];
+  naturalEvents: LiveNaturalHazardEvent[];
+  fieldFindings: EarlyWarningAlert[];
   orbitalDateStr: string;
   selectedSectorId: string;
   onSelectSector: (sectorId: string) => void;
@@ -57,6 +67,7 @@ interface SatelliteViewportProps {
   onRequestOverview: () => void;
   pickCoordinateMode: boolean;
   onPickCoordinate?: (coords: LatLngPoint) => void;
+  onOpenAlertsTab?: () => void;
 }
 
 /**
@@ -195,19 +206,25 @@ function VectorOverlays2D({
 function CameraController2D({
   sectors,
   cameraCommand,
+  orbitalZoomSeq,
   onCursorMove,
+  onZoomChange,
   pickCoordinateMode,
   onPickCoordinate,
 }: {
   sectors: MonitoredSector[];
   cameraCommand: { targetSectorId: string | 'overview'; seq: number };
+  orbitalZoomSeq: number;
   onCursorMove: (pt: LatLngPoint) => void;
+  onZoomChange: (zoom: number) => void;
   pickCoordinateMode: boolean;
   onPickCoordinate?: (pt: LatLngPoint) => void;
 }) {
   const map = useMap();
   const onCursorMoveRef = useRef(onCursorMove);
   onCursorMoveRef.current = onCursorMove;
+  const onZoomChangeRef = useRef(onZoomChange);
+  onZoomChangeRef.current = onZoomChange;
   const onPickRef = useRef(onPickCoordinate);
   onPickRef.current = onPickCoordinate;
   const pickModeRef = useRef(pickCoordinateMode);
@@ -231,7 +248,17 @@ function CameraController2D({
   }, [map, cameraCommand.seq, cameraCommand.targetSectorId, sectors]);
 
   useEffect(() => {
+    if (!map || orbitalZoomSeq === 0) return;
+    map.setZoom(9);
+  }, [map, orbitalZoomSeq]);
+
+  useEffect(() => {
     if (!map) return;
+    const initialZoom = map.getZoom();
+    if (typeof initialZoom === 'number') {
+      onZoomChangeRef.current(initialZoom);
+    }
+
     const moveListener = map.addListener(
       'mousemove',
       (ev: google.maps.MapMouseEvent) => {
@@ -240,6 +267,12 @@ function CameraController2D({
         }
       }
     );
+    const zoomListener = map.addListener('zoom_changed', () => {
+      const z = map.getZoom();
+      if (typeof z === 'number') {
+        onZoomChangeRef.current(z);
+      }
+    });
     const clickListener = map.addListener(
       'click',
       (ev: google.maps.MapMouseEvent) => {
@@ -250,6 +283,7 @@ function CameraController2D({
     );
     return () => {
       google.maps.event.removeListener(moveListener);
+      google.maps.event.removeListener(zoomListener);
       google.maps.event.removeListener(clickListener);
     };
   }, [map]);
@@ -478,40 +512,61 @@ function Earth3DCanvas({
 }
 
 /**
- * Real-time NASA GIBS VIIRS SNPP daily orbital satellite overlay via ImageMapType.
+ * Real-time NASA GIBS orbital satellite overlay (VIIRS SNPP / MODIS Terra)
+ * with live opacity updates via ImageMapType.setOpacity() (zero tile re-fetch).
  */
 function NasaGibsOverlay2D({
   enabled,
   dateStr,
+  opacity,
+  product,
 }: {
   enabled: boolean;
   dateStr: string;
+  opacity: number;
+  product: OrbitalProductId;
 }) {
   const map = useMap();
+  const overlayRef = useRef<google.maps.ImageMapType | null>(null);
+  const initialOpacityRef = useRef(opacity);
+  initialOpacityRef.current = opacity;
 
   useEffect(() => {
     if (!map || typeof google === 'undefined' || !google.maps) return;
     map.overlayMapTypes.clear();
+    overlayRef.current = null;
 
     if (!enabled) return;
 
+    const layerId =
+      product === 'modis'
+        ? 'MODIS_Terra_CorrectedReflectance_TrueColor'
+        : 'VIIRS_SNPP_CorrectedReflectance_TrueColor';
+
     const nasaLayer = new google.maps.ImageMapType({
-      name: 'NASA VIIRS Orbital',
+      name: product === 'modis' ? 'NASA MODIS Terra' : 'NASA VIIRS SNPP',
       tileSize: new google.maps.Size(256, 256),
       maxZoom: 9,
-      opacity: 0.72,
+      opacity: initialOpacityRef.current,
       getTileUrl: (coord, zoom) => {
         if (!coord || zoom > 9 || zoom < 1) return null;
-        return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${dateStr}/GoogleMapsCompatible_Level9/${zoom}/${coord.y}/${coord.x}.jpg`;
+        return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layerId}/default/${dateStr}/GoogleMapsCompatible_Level9/${zoom}/${coord.y}/${coord.x}.jpg`;
       },
     });
 
+    overlayRef.current = nasaLayer;
     map.overlayMapTypes.push(nasaLayer);
 
     return () => {
       map.overlayMapTypes.clear();
+      overlayRef.current = null;
     };
-  }, [map, enabled, dateStr]);
+  }, [map, enabled, dateStr, product]);
+
+  useEffect(() => {
+    if (!overlayRef.current) return;
+    overlayRef.current.setOpacity(Math.min(1, Math.max(0, opacity)));
+  }, [opacity]);
 
   return null;
 }
@@ -519,6 +574,8 @@ function NasaGibsOverlay2D({
 export function SatelliteViewport({
   sectors,
   earthquakes,
+  naturalEvents,
+  fieldFindings,
   orbitalDateStr,
   selectedSectorId,
   onSelectSector,
@@ -530,9 +587,16 @@ export function SatelliteViewport({
   onRequestOverview,
   pickCoordinateMode,
   onPickCoordinate,
+  onOpenAlertsTab,
 }: SatelliteViewportProps) {
   const [cursorCoords, setCursorCoords] = useState<LatLngPoint>(DISTRICT_OVERVIEW_CENTER);
+  const [currentZoom, setCurrentZoom] = useState<number>(DISTRICT_OVERVIEW_ZOOM);
   const [layersPanelOpen, setLayersPanelOpen] = useState(false);
+  const [comparatorOpen, setComparatorOpen] = useState(false);
+  const [orbitalOpacity, setOrbitalOpacity] = useState(0.75);
+  const [comparePeekGoogle, setComparePeekGoogle] = useState(false);
+  const [orbitalProduct, setOrbitalProduct] = useState<OrbitalProductId>('viirs');
+  const [orbitalZoomSeq, setOrbitalZoomSeq] = useState(0);
 
   const selectedSector = useMemo(
     () => sectors.find((s) => s.id === selectedSectorId) ?? sectors[0],
@@ -543,6 +607,25 @@ export function SatelliteViewport({
     () => getGoogleEarthUrl(selectedSector),
     [selectedSector]
   );
+
+  const effectiveOrbitalOpacity = comparePeekGoogle ? 0 : orbitalOpacity;
+
+  const handleToggleComparator = () => {
+    const nextOpen = !comparatorOpen;
+    setComparatorOpen(nextOpen);
+    setLayersPanelOpen(false);
+    if (nextOpen) {
+      if (mapMode === 'earth3d') {
+        onMapModeChange('hybrid');
+      }
+      if (!layers.nasaGibsOrbital) {
+        onToggleLayer('nasaGibsOrbital');
+      }
+      if (currentZoom > 9) {
+        setOrbitalZoomSeq((n) => n + 1);
+      }
+    }
+  };
 
   if (!MAPS_API_KEY) {
     return (
@@ -596,28 +679,29 @@ export function SatelliteViewport({
             <NasaGibsOverlay2D
               enabled={layers.nasaGibsOrbital}
               dateStr={orbitalDateStr}
+              opacity={effectiveOrbitalOpacity}
+              product={orbitalProduct}
             />
             <CameraController2D
               sectors={sectors}
               cameraCommand={cameraCommand}
+              orbitalZoomSeq={orbitalZoomSeq}
               onCursorMove={setCursorCoords}
+              onZoomChange={(z) => setCurrentZoom((prev) => (prev === z ? prev : z))}
               pickCoordinateMode={pickCoordinateMode}
               onPickCoordinate={onPickCoordinate}
             />
 
-            {layers.earthquakesUsgs &&
-              (earthquakes || []).slice(0, 8).map((eq) => (
-                <AdvancedMarker
-                  key={`eq-${eq.id}`}
-                  position={{ lat: eq.lat, lng: eq.lng }}
-                  title={`Sismo M${eq.magnitude.toFixed(1)} · ${eq.place} (${eq.depthKm} km prof.)`}
-                  zIndex={15}
-                >
-                  <div className="px-2 py-0.5 rounded-sm bg-red-950/90 border border-red-500/70 text-[10px] font-mono tabular-nums text-red-200 whitespace-nowrap shadow">
-                    M{eq.magnitude.toFixed(1)} USGS
-                  </div>
-                </AdvancedMarker>
-              ))}
+            <ClusteredEventMarkers
+              earthquakes={earthquakes}
+              naturalEvents={naturalEvents}
+              fieldFindings={fieldFindings}
+              showEarthquakes={layers.earthquakesUsgs}
+              showEonet={layers.eonetHazards}
+              showFindings={layers.fieldFindings}
+              onSelectSector={onSelectSector}
+              onOpenAlertsTab={onOpenAlertsTab}
+            />
 
             {layers.sensorStations &&
               sectors.map((sector) => {
@@ -740,7 +824,10 @@ export function SatelliteViewport({
         <div className="relative">
           <button
             type="button"
-            onClick={() => setLayersPanelOpen((prev) => !prev)}
+            onClick={() => {
+              setLayersPanelOpen((prev) => !prev);
+              setComparatorOpen(false);
+            }}
             className={`px-2.5 py-2 text-xs font-medium bg-[#0B111B]/92 backdrop-blur-sm border rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
               layersPanelOpen
                 ? 'border-cyan-500/60 text-cyan-300'
@@ -752,7 +839,7 @@ export function SatelliteViewport({
           </button>
 
           {layersPanelOpen && (
-            <div className="absolute top-10 left-0 w-64 bg-[#0B111B]/96 backdrop-blur-md border border-slate-800 rounded-md p-3 shadow-xl z-30">
+            <div className="absolute top-10 left-0 w-72 bg-[#0B111B]/96 backdrop-blur-md border border-slate-800 rounded-md p-3 shadow-xl z-30">
               <p className="text-xs font-semibold text-slate-200 mb-2.5">
                 Capas Geoespaciales Activas
               </p>
@@ -764,8 +851,15 @@ export function SatelliteViewport({
                     ['influenceZones', 'Radios de dispersión e influencia'],
                     ['glacierBuffers', 'Entorno periglaciar Infiernillo'],
                     ['sensorStations', 'Estaciones de monitoreo satelital'],
-                    ['earthquakesUsgs', 'Epicentros sísmicos reales (USGS)'],
-                    ['nasaGibsOrbital', `Imagen orbital NASA VIIRS (${orbitalDateStr})`],
+                    ['earthquakesUsgs', 'Sismos agrupados (USGS)'],
+                    ['eonetHazards', 'Eventos naturales (NASA EONET)'],
+                    ...(fieldFindings.length > 0
+                      ? ([['fieldFindings', 'Reportes técnicos en terreno']] as [
+                          keyof MapLayerVisibility,
+                          string,
+                        ][])
+                      : []),
+                    ['nasaGibsOrbital', `Imagen orbital NASA (${orbitalDateStr})`],
                   ] as [keyof MapLayerVisibility, string][]
                 ).map(([key, label]) => (
                   <label
@@ -785,6 +879,183 @@ export function SatelliteViewport({
             </div>
           )}
         </div>
+
+        {/* Satellite Layer Opacity & Comparator Toggle */}
+        {mapMode !== 'earth3d' && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={handleToggleComparator}
+              className={`px-2.5 py-2 text-xs font-medium bg-[#0B111B]/92 backdrop-blur-sm border rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                comparatorOpen || layers.nasaGibsOrbital
+                  ? 'border-cyan-500/60 text-cyan-300'
+                  : 'border-slate-800 hover:border-slate-600 text-slate-200'
+              }`}
+              title="Superponer y comparar imagen orbital NASA GIBS sobre satélite Google"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              Comparador Satelital
+              {layers.nasaGibsOrbital && (
+                <span className="font-mono text-[10px] text-cyan-200">
+                  {Math.round(effectiveOrbitalOpacity * 100)}%
+                </span>
+              )}
+            </button>
+
+            {comparatorOpen && (
+              <div className="absolute top-10 left-0 sm:right-0 sm:left-auto w-80 bg-[#0B111B]/96 backdrop-blur-md border border-slate-700/90 rounded-md p-3.5 shadow-2xl z-30 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-100">
+                      Comparador Satelital Orbital
+                    </p>
+                    <p className="text-[11px] font-mono text-slate-400">
+                      Google Satélite ↔ NASA GIBS ({orbitalDateStr})
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setComparatorOpen(false)}
+                    aria-label="Cerrar comparador satelital"
+                    className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* Sensor selection (VIIRS SNPP vs MODIS Terra) */}
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded bg-[#080C12] border border-slate-800 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrbitalProduct('viirs');
+                      if (!layers.nasaGibsOrbital) onToggleLayer('nasaGibsOrbital');
+                    }}
+                    className={`py-1 px-2 rounded-sm font-medium transition-colors ${
+                      orbitalProduct === 'viirs'
+                        ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                        : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                    }`}
+                  >
+                    NASA VIIRS SNPP
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrbitalProduct('modis');
+                      if (!layers.nasaGibsOrbital) onToggleLayer('nasaGibsOrbital');
+                    }}
+                    className={`py-1 px-2 rounded-sm font-medium transition-colors ${
+                      orbitalProduct === 'modis'
+                        ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                        : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                    }`}
+                  >
+                    NASA MODIS Terra
+                  </button>
+                </div>
+
+                {/* Opacity slider */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-400">Opacidad capa orbital</span>
+                    <span className="font-mono tabular-nums font-semibold text-cyan-300">
+                      {Math.round(effectiveOrbitalOpacity * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={Math.round(effectiveOrbitalOpacity * 100)}
+                    onChange={(e) => {
+                      const val = Number(e.target.value) / 100;
+                      setComparePeekGoogle(false);
+                      setOrbitalOpacity(val);
+                      if (!layers.nasaGibsOrbital && val > 0) {
+                        onToggleLayer('nasaGibsOrbital');
+                      }
+                    }}
+                    aria-label="Opacidad de capa orbital NASA GIBS"
+                    className="w-full accent-cyan-400 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
+                  />
+                  <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
+                    <span>0% Google</span>
+                    <span>50% Fusión</span>
+                    <span>100% NASA</span>
+                  </div>
+                </div>
+
+                {/* Quick presets + Before/After toggle */}
+                <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-800/80">
+                  <div className="flex items-center gap-1">
+                    {[
+                      [0, '0%'],
+                      [0.5, '50%'],
+                      [1, '100%'],
+                    ].map(([preset, lbl]) => (
+                      <button
+                        key={String(lbl)}
+                        type="button"
+                        onClick={() => {
+                          setComparePeekGoogle(false);
+                          setOrbitalOpacity(Number(preset));
+                          if (!layers.nasaGibsOrbital && Number(preset) > 0) {
+                            onToggleLayer('nasaGibsOrbital');
+                          }
+                        }}
+                        className="px-2 py-1 text-[10px] font-mono rounded bg-[#080C12] border border-slate-800 hover:border-slate-600 text-slate-300"
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setComparePeekGoogle((prev) => !prev)}
+                    className={`px-2.5 py-1 text-[11px] font-medium rounded border inline-flex items-center gap-1 transition-colors ${
+                      comparePeekGoogle
+                        ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
+                        : 'bg-[#080C12] border-slate-700 hover:border-cyan-500/60 text-slate-200'
+                    }`}
+                  >
+                    <Eye className="w-3 h-3" />
+                    {comparePeekGoogle ? 'Viendo Google' : 'Alternar base'}
+                  </button>
+                </div>
+
+                {/* Zoom guidance for NASA GIBS Level 9 */}
+                {currentZoom > 9 && (
+                  <button
+                    type="button"
+                    onClick={() => setOrbitalZoomSeq((n) => n + 1)}
+                    className="w-full py-1.5 px-2.5 rounded bg-cyan-950/60 hover:bg-cyan-900/60 border border-cyan-500/40 text-[11px] text-cyan-200 text-center transition-colors"
+                  >
+                    Zoom actual z{currentZoom} supera nivel orbital (z9) · Ajustar a z9
+                  </button>
+                )}
+
+                <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-800/80">
+                  <span className="text-slate-400">
+                    Estado:{' '}
+                    <strong className={layers.nasaGibsOrbital ? 'text-emerald-400' : 'text-slate-500'}>
+                      {layers.nasaGibsOrbital ? 'Superposición activa' : 'Desactivada'}
+                    </strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onToggleLayer('nasaGibsOrbital')}
+                    className="text-cyan-400 hover:text-cyan-300 font-medium"
+                  >
+                    {layers.nasaGibsOrbital ? 'Apagar capa' : 'Activar capa'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Bottom-left: Compact Legend + Direct Google Earth Link */}

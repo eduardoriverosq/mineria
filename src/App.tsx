@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { Cloud, LogIn, LogOut, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { AboutPlatformView } from './components/AboutPlatformView';
 import { AlertsView } from './components/AlertsView';
 import { BasinOverviewView } from './components/BasinOverviewView';
-import { ManualAlertModal } from './components/ManualAlertModal';
 import { OrbitalFeedsPanel } from './components/OrbitalFeedsPanel';
 import { SatelliteViewport } from './components/SatelliteViewport';
 import { SectorInspector } from './components/SectorInspector';
@@ -47,6 +46,8 @@ import {
 const STORAGE_SOLUTIONS_KEY = 'geovigia_los_bronces_solutions_real_v2';
 const STORAGE_ALERTS_KEY = 'geovigia_los_bronces_alerts_real_v2';
 const STORAGE_EVIDENCES_KEY = 'geovigia_los_bronces_evidences_v1';
+const EMPTY_EARTHQUAKES: LiveMonitoringPayload['earthquakes'] = [];
+const EMPTY_NATURAL_EVENTS: LiveMonitoringPayload['naturalEvents'] = [];
 
 function loadStoredSolutions(): PreventiveSolution[] {
   try {
@@ -113,6 +114,8 @@ export default function App() {
     glacierBuffers: true,
     sensorStations: true,
     earthquakesUsgs: true,
+    eonetHazards: true,
+    fieldFindings: true,
     nasaGibsOrbital: false,
   });
 
@@ -367,6 +370,11 @@ export default function App() {
     [allAlerts]
   );
 
+  const fieldFindingsForMap = useMemo(
+    () => allAlerts.filter((a) => a.isManual || a.isCloudSynced),
+    [allAlerts]
+  );
+
   const openPreventiveCount = useMemo(
     () => allAlerts.filter((a) => a.severity === 'preventiva' && a.status !== 'resuelta').length,
     [allAlerts]
@@ -586,6 +594,10 @@ export default function App() {
     setAlertModalOpen(true);
   }, []);
 
+  const handleOpenAlertsTab = useCallback(() => {
+    setActiveTab('alertas');
+  }, []);
+
   return (
     <div className="h-screen w-screen flex flex-col bg-[#080C12] text-slate-100 overflow-hidden">
       {/* Mandatory Google Maps Platform Demo Key Quota Banner */}
@@ -628,7 +640,7 @@ export default function App() {
               ['monitor', 'Monitor Satelital'],
               ['satelites', 'Satélites en Vivo'],
               ['alertas', 'Anomalías y Alertas'],
-              ['soluciones', 'Soluciones y Evidencias'],
+              ['soluciones', 'Soluciones Preventivas'],
               ['cuenca', 'Estaciones y Cuenca'],
               ['acerca', 'Acerca de la Plataforma'],
             ] as [ActiveTab, string][]
@@ -651,14 +663,9 @@ export default function App() {
           })}
         </nav>
 
-        <div className="shrink-0">
-          <button
-            type="button"
-            onClick={() => setAlertModalOpen(true)}
-            className="px-4 py-2 text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white rounded-md transition-colors whitespace-nowrap shrink-0"
-          >
-            Registrar Hallazgo
-          </button>
+        <div className="hidden md:flex items-center gap-2 shrink-0 text-[11px] font-mono text-slate-400 whitespace-nowrap">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+          <span>Observatorio Abierto</span>
         </div>
       </header>
 
@@ -709,36 +716,6 @@ export default function App() {
                 : 'Reintentar enlace'}
             </span>
           </button>
-
-          {/* Firebase Team Cloud Session Control */}
-          {isCloudAuthenticated && user ? (
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-[#0B111B] border border-emerald-500/35 rounded-sm text-slate-200 whitespace-nowrap">
-              <Cloud className="w-3 h-3 text-emerald-400" />
-              <span className="max-w-[140px] truncate font-sans text-[11px]">
-                {teamProfile?.displayName || user.displayName || 'Equipo'}
-              </span>
-              <button
-                type="button"
-                disabled={authBusy}
-                onClick={handleSignOut}
-                className="text-slate-400 hover:text-white inline-flex items-center gap-1 pl-1.5 border-l border-slate-800"
-                title="Cerrar sesión compartida"
-              >
-                <LogOut className="w-3 h-3" />
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              disabled={authBusy}
-              onClick={handleSignIn}
-              className="px-2.5 py-1 bg-[#0B111B] hover:bg-slate-800 border border-cyan-500/40 rounded-sm text-cyan-300 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-60"
-              title="Iniciar sesión con Google para sincronizar evidencias y alertas en equipo"
-            >
-              <LogIn className="w-3 h-3" />
-              <span className="font-sans">Acceso Equipo</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -763,7 +740,9 @@ export default function App() {
             <section className="flex-1 min-h-[420px] lg:min-h-0 relative">
               <SatelliteViewport
                 sectors={liveSectors}
-                earthquakes={liveData?.earthquakes ?? []}
+                earthquakes={liveData?.earthquakes ?? EMPTY_EARTHQUAKES}
+                naturalEvents={liveData?.naturalEvents ?? EMPTY_NATURAL_EVENTS}
+                fieldFindings={fieldFindingsForMap}
                 orbitalDateStr={orbitalDateStr}
                 selectedSectorId={selectedSector.id}
                 onSelectSector={handleSelectSector}
@@ -775,6 +754,7 @@ export default function App() {
                 onRequestOverview={handleRequestOverview}
                 pickCoordinateMode={pickCoordinateMode}
                 onPickCoordinate={handleMapCoordinatePicked}
+                onOpenAlertsTab={handleOpenAlertsTab}
               />
             </section>
 
@@ -783,6 +763,7 @@ export default function App() {
               allSectors={liveSectors}
               onSelectSector={handleSelectSector}
               solutions={solutions}
+              canEdit={false}
               onUpdateSolutionStatus={handleUpdateSolutionStatus}
               onOpen3DForSector={(sectorId) => handleLocateFromOtherView(sectorId, true)}
               onOpenSolutionsTab={() => setActiveTab('soluciones')}
@@ -805,6 +786,7 @@ export default function App() {
           <AlertsView
             alerts={allAlerts}
             solutions={solutions}
+            canEdit={false}
             onLocateSector={(sectorId) => handleLocateFromOtherView(sectorId, false)}
             onUpdateAlertStatus={handleUpdateAlertStatus}
             onActivateSolution={handleActivateSolutionStep}
@@ -817,6 +799,7 @@ export default function App() {
             solutions={solutions}
             sectors={liveSectors}
             user={user}
+            canEdit={false}
             isCoordinator={isCoordinator}
             cloudCatalogEmpty={cloudCatalogEmpty}
             seedingCloud={seedingCloud}
@@ -875,19 +858,6 @@ export default function App() {
         </span>
       </footer>
 
-      <ManualAlertModal
-        isOpen={alertModalOpen}
-        onClose={() => {
-          setAlertModalOpen(false);
-          setPickCoordinateMode(false);
-        }}
-        sectors={liveSectors}
-        solutions={solutions}
-        defaultSectorId={selectedSector.id}
-        pickedCoords={pickedCoords}
-        onStartPickOnMap={handleStartPickCoordinate}
-        onCreateAlert={handleCreateManualAlert}
-      />
     </div>
   );
 }

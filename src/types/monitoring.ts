@@ -276,5 +276,7 @@ export interface MapLayerVisibility {
   glacierBuffers: boolean;
   sensorStations: boolean;
   earthquakesUsgs: boolean;
+  eonetHazards: boolean;
+  fieldFindings: boolean;
   nasaGibsOrbital: boolean;
 }

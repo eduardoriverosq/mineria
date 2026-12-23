@@ -18,6 +18,7 @@ import { exportAlertsToCsv } from '../utils/riskEngine';
 interface AlertsViewProps {
   alerts: EarlyWarningAlert[];
   solutions: PreventiveSolution[];
+  canEdit?: boolean;
   onLocateSector: (sectorId: string) => void;
   onUpdateAlertStatus: (alertId: string, status: AlertStatus, note?: string) => void;
   onActivateSolution: (solutionId: string) => void;
@@ -27,6 +28,7 @@ interface AlertsViewProps {
 export function AlertsView({
   alerts,
   solutions,
+  canEdit = false,
   onLocateSector,
   onUpdateAlertStatus,
   onActivateSolution,
@@ -71,7 +73,7 @@ export function AlertsView({
               Anomalías Reales y Alertas Tempranas
             </h1>
             <p className="text-sm text-slate-400 mt-1">
-              Anomalías detectadas en tiempo real desde fuentes públicas (USGS sismos, Copernicus CAMS aire/polvo, Open-Meteo isoterma/viento, GloFAS caudales y NASA EONET) más hallazgos registrados por tu equipo.
+              Anomalías detectadas en tiempo real desde fuentes públicas abiertas (USGS sismos, Copernicus CAMS aire/polvo, Open-Meteo isoterma/viento, GloFAS caudales y NASA EONET) para consulta ciudadana y académica.
             </p>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
@@ -83,14 +85,16 @@ export function AlertsView({
               <Download className="w-3.5 h-3.5" />
               Exportar CSV ({filtered.length})
             </button>
-            <button
-              type="button"
-              onClick={onOpenNewAlertModal}
-              className="px-3.5 py-2 text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Registrar Hallazgo
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={onOpenNewAlertModal}
+                className="px-3.5 py-2 text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white rounded-md inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Registrar Hallazgo
+              </button>
+            )}
           </div>
         </div>
 
@@ -102,7 +106,7 @@ export function AlertsView({
               {counts.critica}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Superan umbrales críticos reales o reportes urgentes del equipo
+              Superan umbrales críticos de referencia en mediciones públicas en vivo
             </p>
           </div>
           <div className="p-4 rounded-md bg-[#0B111B] border border-slate-800">
@@ -120,7 +124,7 @@ export function AlertsView({
               {counts.resueltas}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">
-              Trazabilidad documentada con bitácora de medidas ejecutadas
+              Eventos históricos y episodios ya normalizados en el registro público
             </p>
           </div>
         </div>
@@ -200,7 +204,9 @@ export function AlertsView({
             </p>
             <p className="text-xs text-slate-400 mt-1 max-w-xl mx-auto">
               {safeAlerts.length === 0
-                ? 'Todas las fuentes en vivo (USGS, Copernicus CAMS, Open-Meteo, GloFAS y NASA EONET) registran condiciones dentro de rango. Si detectas una anomalía en terreno o en un informe oficial, regístrala con "Registrar Hallazgo".'
+                ? canEdit
+                  ? 'Todas las fuentes en vivo (USGS, Copernicus CAMS, Open-Meteo, GloFAS y NASA EONET) registran condiciones dentro de rango. Si detectas una anomalía en terreno o en un informe oficial, regístrala con "Registrar Hallazgo".'
+                  : 'Todas las fuentes públicas en vivo (USGS, Copernicus CAMS, Open-Meteo, GloFAS y NASA EONET) registran condiciones dentro de los umbrales de referencia.'
                 : 'Ajusta el filtro de severidad o estado para ver todos los registros.'}
             </p>
           </div>
@@ -283,7 +289,7 @@ export function AlertsView({
                         Ver en Satélite
                       </button>
 
-                      {alert.status === 'activa' && (
+                      {canEdit && alert.status === 'activa' && (
                         <button
                           type="button"
                           onClick={() =>
@@ -299,7 +305,7 @@ export function AlertsView({
                         </button>
                       )}
 
-                      {alert.status !== 'resuelta' && (
+                      {canEdit && alert.status !== 'resuelta' && (
                         <button
                           type="button"
                           onClick={() =>
@@ -326,7 +332,7 @@ export function AlertsView({
                       </span>
                       {linkedSolutions.length === 0 ? (
                         <span className="text-slate-500">Protocolo estándar en revisión</span>
-                      ) : (
+                      ) : canEdit ? (
                         linkedSolutions.map((sol) => (
                           <button
                             key={sol.id}
@@ -341,13 +347,39 @@ export function AlertsView({
                                 : 'bg-[#080C12] border-slate-700 text-slate-200 hover:border-cyan-500/60'
                             }`}
                           >
-                            {sol.code}: {sol.status === 'implementada' ? 'Implementada' : sol.status === 'en_ejecucion' ? 'En ejecución (Completar)' : `Activar (${(sol.title || '').slice(0, 34)}…)`}
+                            {sol.code}:{' '}
+                            {sol.status === 'implementada'
+                              ? 'Implementada'
+                              : sol.status === 'en_ejecucion'
+                              ? 'En ejecución (Completar)'
+                              : `Activar (${(sol.title || '').slice(0, 34)}…)`}
                           </button>
+                        ))
+                      ) : (
+                        linkedSolutions.map((sol) => (
+                          <span
+                            key={sol.id}
+                            className={`px-2.5 py-1 text-[11px] rounded-sm border whitespace-nowrap ${
+                              sol.status === 'implementada'
+                                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                                : sol.status === 'en_ejecucion'
+                                ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-200'
+                                : 'bg-[#080C12] border-slate-800 text-slate-300'
+                            }`}
+                          >
+                            {sol.code}: {(sol.title || '').slice(0, 38)}
+                            {(sol.title || '').length > 38 ? '…' : ''} ·{' '}
+                            {sol.status === 'implementada'
+                              ? 'Implementada'
+                              : sol.status === 'en_ejecucion'
+                              ? 'En ejecución'
+                              : 'Recomendada'}
+                          </span>
                         ))
                       )}
                     </div>
 
-                    {alert.status !== 'resuelta' ? (
+                    {canEdit && alert.status !== 'resuelta' ? (
                       <div className="flex items-center gap-2 w-full lg:w-72">
                         <input
                           type="text"

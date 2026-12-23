@@ -303,7 +303,7 @@ export const INITIAL_SOLUTIONS: PreventiveSolution[] = [
     category: 'Monitoreo Satelital',
     engineeringAction:
       'Ejecutar protocolo de inspección geotécnica DS 248 tras cada sismo USGS relevante, complementando con comparación multitemporal de escenas ópticas Sentinel-2 L2A y reportes SERNAGEOMIN.',
-    monitoringVerification: 'Cruce directo con catálogo sísmico USGS en vivo y evidencia documental registrada por el equipo.',
+    monitoringVerification: 'Cruce directo con catálogo sísmico USGS en vivo, reportes públicos SERNAGEOMIN y escenas Sentinel-2.',
     expectedRiskReductionPct: 18,
     implementationHorizon: 'Continuo · Operación 24/7',
     status: 'recomendada',
