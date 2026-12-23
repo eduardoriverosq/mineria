@@ -839,6 +839,35 @@ export default function App() {
         )}
       </main>
 
+      <footer className="shrink-0 border-t border-slate-800/90 bg-[#0B111B] px-4 py-1.5 text-[11px] text-slate-400 text-center leading-relaxed z-20">
+        <span>
+          Desarrollado por el Laboratorio de IA y Prevención — Yo Aprendo (
+          <a
+            href="https://www.aprendo.website"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-cyan-400/90 hover:text-cyan-300 underline-offset-2 hover:underline transition-colors"
+          >
+            aprendo.website
+          </a>
+          ) | Dirección: Eduardo Riveros Quiroz (
+          <a
+            href="mailto:riveros@aprendo.website"
+            className="text-cyan-400/90 hover:text-cyan-300 underline-offset-2 hover:underline transition-colors"
+          >
+            riveros@aprendo.website
+          </a>
+          ) y María Elena Rúa Beltrán (
+          <a
+            href="mailto:rua@aprendo.website"
+            className="text-cyan-400/90 hover:text-cyan-300 underline-offset-2 hover:underline transition-colors"
+          >
+            rua@aprendo.website
+          </a>
+          )
+        </span>
+      </footer>
+
       <ManualAlertModal
         isOpen={alertModalOpen}
         onClose={() => {
