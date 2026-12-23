@@ -24,7 +24,7 @@ export type ScenarioId =
 
 export type MapViewMode = 'hybrid' | 'satellite' | 'terrain' | 'earth3d';
 
-export type ActiveTab = 'monitor' | 'satelites' | 'alertas' | 'soluciones' | 'cuenca';
+export type ActiveTab = 'monitor' | 'satelites' | 'alertas' | 'soluciones' | 'cuenca' | 'acerca';
 
 export type SensorDataOrigin = 'real_live';
 

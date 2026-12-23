@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { Cloud, Info, LogIn, LogOut, RefreshCw } from 'lucide-react';
-import { AboutPlatformModal } from './components/AboutPlatformModal';
+import { Cloud, LogIn, LogOut, RefreshCw } from 'lucide-react';
+import { AboutPlatformView } from './components/AboutPlatformView';
 import { AlertsView } from './components/AlertsView';
 import { BasinOverviewView } from './components/BasinOverviewView';
 import { ManualAlertModal } from './components/ManualAlertModal';
@@ -132,7 +132,6 @@ export default function App() {
   >({});
 
   const [alertModalOpen, setAlertModalOpen] = useState(false);
-  const [aboutModalOpen, setAboutModalOpen] = useState(false);
   const [pickCoordinateMode, setPickCoordinateMode] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<LatLngPoint | null>(null);
   const [quotaExceeded, setQuotaExceeded] = useState(false);
@@ -631,6 +630,7 @@ export default function App() {
               ['alertas', 'Anomalías y Alertas'],
               ['soluciones', 'Soluciones y Evidencias'],
               ['cuenca', 'Estaciones y Cuenca'],
+              ['acerca', 'Acerca de la Plataforma'],
             ] as [ActiveTab, string][]
           ).map(([tab, label]) => {
             const active = activeTab === tab;
@@ -839,10 +839,12 @@ export default function App() {
             onInspectSector3D={(sectorId) => handleLocateFromOtherView(sectorId, true)}
           />
         )}
+
+        {activeTab === 'acerca' && <AboutPlatformView />}
       </main>
 
-      <footer className="shrink-0 border-t border-slate-800/90 bg-[#0B111B] px-4 py-1.5 text-[11px] text-slate-400 leading-relaxed z-20 flex flex-wrap items-center justify-center sm:justify-between gap-x-4 gap-y-1">
-        <span className="text-center sm:text-left">
+      <footer className="shrink-0 border-t border-slate-800/90 bg-[#0B111B] px-4 py-1.5 text-[11px] text-slate-400 text-center leading-relaxed z-20">
+        <span>
           Desarrollado por el Laboratorio de IA y Prevención — Yo Aprendo (
           <a
             href="https://www.aprendo.website"
@@ -871,21 +873,7 @@ export default function App() {
             rua@aprendo.website
           </a>
         </span>
-
-        <button
-          type="button"
-          onClick={() => setAboutModalOpen(true)}
-          className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-300 hover:text-cyan-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Info className="w-3.5 h-3.5 text-cyan-400" />
-          Acerca de la Plataforma
-        </button>
       </footer>
-
-      <AboutPlatformModal
-        isOpen={aboutModalOpen}
-        onClose={() => setAboutModalOpen(false)}
-      />
 
       <ManualAlertModal
         isOpen={alertModalOpen}
