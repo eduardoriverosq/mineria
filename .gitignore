@@ -4,5 +4,13 @@ dist/
 coverage/
 .DS_Store
 *.log
-.env*
+.env
+.env.*
 !.env.example
+firebase-applet-config.json
+.gmp_cache/
+.vercel
+*.pem
+*.key
+serviceAccountKey*.json
+

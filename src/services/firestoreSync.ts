@@ -13,9 +13,17 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+
+function requireDb(): Firestore {
+  if (!db) {
+    throw new Error('La sincronización en la nube no está configurada en este entorno.');
+  }
+  return db;
+}
 import type {
   AlertStatus,
   EarlyWarningAlert,
@@ -64,8 +72,9 @@ function timestampToIso(val: unknown): string | undefined {
 }
 
 export async function ensureTeamMemberProfile(user: User): Promise<TeamMemberProfile> {
+  const database = requireDb();
   const path = `teamMembers/${user.uid}`;
-  const ref = doc(db, 'teamMembers', user.uid);
+  const ref = doc(database, 'teamMembers', user.uid);
   try {
     const snap = await getDoc(ref);
     if (snap.exists()) {
@@ -104,6 +113,7 @@ export function subscribeCloudSolutions(
   onData: (solutions: PreventiveSolution[]) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
+  if (!db) return () => {};
   const q = query(
     collection(db, 'preventiveSolutions'),
     where('visibility', '==', 'team'),
@@ -156,13 +166,14 @@ export async function seedBaseSolutionsToCloud(
 ): Promise<void> {
   const path = 'preventiveSolutions';
   try {
-    const batch = writeBatch(db);
+    const database = requireDb();
+    const batch = writeBatch(database);
     const authorName = getSafeAuthorName(user);
     const subset = (baseSolutions || []).slice(0, 10);
 
     for (const sol of subset) {
       const id = cleanId(sol.id, 128);
-      const ref = doc(db, 'preventiveSolutions', id);
+      const ref = doc(database, 'preventiveSolutions', id);
       batch.set(ref, {
         code: cleanId(sol.code, 24),
         title: cleanStr(sol.title, 160, 'Medida Preventiva'),
@@ -203,7 +214,8 @@ export async function createCloudSolution(
   const code = cleanId(`PRE-${String(nextSequenceNumber).padStart(2, '0')}`, 24);
   const path = `preventiveSolutions/${id}`;
   try {
-    await setDoc(doc(db, 'preventiveSolutions', id), {
+    const database = requireDb();
+    await setDoc(doc(database, 'preventiveSolutions', id), {
       code,
       title: cleanStr(payload.title, 160, 'Medida Preventiva'),
       sectorIds: (payload.sectorIds || []).slice(0, 6).map((s) => cleanId(s, 64)),
@@ -241,7 +253,8 @@ export async function updateCloudSolutionStatus(
 ): Promise<void> {
   const path = `preventiveSolutions/${solutionId}`;
   try {
-    await updateDoc(doc(db, 'preventiveSolutions', solutionId), {
+    const database = requireDb();
+    await updateDoc(doc(database, 'preventiveSolutions', solutionId), {
       status,
       updatedAt: serverTimestamp(),
     });
@@ -255,6 +268,7 @@ export function subscribeSolutionEvidences(
   onData: (evidences: SolutionEvidence[]) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
+  if (!db) return () => {};
   const path = `preventiveSolutions/${solutionId}/evidences`;
   const q = query(
     collection(db, 'preventiveSolutions', solutionId, 'evidences'),
@@ -329,9 +343,10 @@ export async function addVerifiableEvidenceAtomic(
     : new Date().toISOString().slice(0, 10);
 
   try {
-    const batch = writeBatch(db);
-    const parentRef = doc(db, 'preventiveSolutions', solutionId);
-    const evRef = doc(db, 'preventiveSolutions', solutionId, 'evidences', evidenceId);
+    const database = requireDb();
+    const batch = writeBatch(database);
+    const parentRef = doc(database, 'preventiveSolutions', solutionId);
+    const evRef = doc(database, 'preventiveSolutions', solutionId, 'evidences', evidenceId);
 
     // Atomic batch satisfies Firestore Rules Pillar 7 getAfter(parent).data.updatedAt == request.time
     batch.update(parentRef, {
@@ -374,7 +389,8 @@ export async function updateCloudEvidenceStatus(
 ): Promise<void> {
   const path = `preventiveSolutions/${solutionId}/evidences/${evidenceId}`;
   try {
-    await updateDoc(doc(db, 'preventiveSolutions', solutionId, 'evidences', evidenceId), {
+    const database = requireDb();
+    await updateDoc(doc(database, 'preventiveSolutions', solutionId, 'evidences', evidenceId), {
       verificationStatus,
       updatedAt: serverTimestamp(),
     });
@@ -387,6 +403,7 @@ export function subscribeSharedAlerts(
   onData: (alerts: EarlyWarningAlert[]) => void,
   onError: (err: Error) => void
 ): Unsubscribe {
+  if (!db) return () => {};
   const q = query(
     collection(db, 'sharedAlerts'),
     where('visibility', '==', 'team'),
@@ -456,13 +473,14 @@ export async function createCloudAlert(
   });
 
   try {
-    await setDoc(doc(db, 'sharedAlerts', id), {
+    const database = requireDb();
+    await setDoc(doc(database, 'sharedAlerts', id), {
       sectorId: cleanId(payload.sectorId, 64),
       sectorName: cleanStr(payload.sectorName, 140, 'Sector Los Bronces'),
       severity: payload.severity,
       category: cleanStr(payload.category, 100, 'Alerta Ambiental'),
       title: cleanStr(payload.title, 160, 'Alerta Temprana'),
-      detail: cleanStr(payload.detail, 1200, 'Hallazgo ambiental registrado por el equipo.'),
+      detail: cleanStr(payload.detail, 1200, 'Hallazgo ambiental registrado.'),
       metricSummary: cleanStr(payload.metricSummary, 240, ''),
       regulatoryRef: cleanStr(payload.regulatoryRef, 120, ''),
       detectedAtLabel: `${dateStr} · ${nowStr} CLT`,
@@ -493,7 +511,8 @@ export async function updateCloudAlertStatus(
 ): Promise<void> {
   const path = `sharedAlerts/${alertId}`;
   try {
-    await updateDoc(doc(db, 'sharedAlerts', alertId), {
+    const database = requireDb();
+    await updateDoc(doc(database, 'sharedAlerts', alertId), {
       status,
       operatorNotes: cleanStr(operatorNotes ?? '', 600, ''),
       updatedAt: serverTimestamp(),

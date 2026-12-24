@@ -139,8 +139,12 @@ export default function App() {
   const [pickedCoords, setPickedCoords] = useState<LatLngPoint | null>(null);
   const [quotaExceeded, setQuotaExceeded] = useState(false);
 
-  // Subscribe to Firebase Auth state
+  // Subscribe to Firebase Auth state (only when Firebase is configured)
   useEffect(() => {
+    if (!auth) {
+      setAuthReady(true);
+      return;
+    }
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
@@ -192,10 +196,7 @@ export default function App() {
   }, [authReady, user]);
 
   const isCloudAuthenticated = Boolean(authReady && user && user.emailVerified);
-  const isCoordinator = Boolean(
-    isCloudAuthenticated &&
-      (teamProfile?.role === 'coordinador' || user?.email === 'visionbionica@gmail.com')
-  );
+  const isCoordinator = Boolean(isCloudAuthenticated && teamProfile?.role === 'coordinador');
   const cloudCatalogEmpty = isCloudAuthenticated && cloudSolutions !== null && cloudSolutions.length === 0;
 
   const solutions = useMemo<PreventiveSolution[]>(() => {
